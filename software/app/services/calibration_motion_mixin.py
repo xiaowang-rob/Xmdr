@@ -170,7 +170,7 @@ class CalibrationMotionMixin:
         )
         box.yesButton.setText("整定并应用")
         box.cancelButton.setText("取消")
-        if box.exec_():
+        if box.exec():
             if not self.mechanical.ready or page.get_parameter(Pidx.PARAM_MOTOR_KE) != kt:
                 raise ValueError("采集已失效，请重新校准。")
             data = codec.pack_calibration(CmdId.CMD_PID_TUNNING,
@@ -197,7 +197,7 @@ class CalibrationMotionMixin:
                 self._event(str(error))
                 return
             dialog = AnticogDialog(self, payload.get("current", ""))
-            dialog.exec_()
+            dialog.exec()
             dialog.deleteLater()
             return
         if action == "load_config":

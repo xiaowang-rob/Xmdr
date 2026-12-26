@@ -2,8 +2,8 @@
 
 from collections import deque
 from app import ripple
-from PyQt5.QtCore import Qt, QTimer, QSignalBlocker
-from PyQt5.QtWidgets import (
+from PySide6.QtCore import Qt, QTimer, QSignalBlocker
+from PySide6.QtWidgets import (
     QDialog,
     QMenu,
     QHBoxLayout,
@@ -19,7 +19,6 @@ from qfluentwidgets import (
     CaptionLabel,
     StrongBodyLabel,
     CheckBox,
-    ComboBox,
     FluentIcon as FIF,
     HorizontalSeparator,
     LineEdit,
@@ -32,6 +31,7 @@ from qfluentwidgets import (
 
 
 from protocol import Didx, OBSDATA, eMotorState
+from app.combo_box import ComboBox
 from app.ui_components import ContentPage, icon_action, preview_button
 from app.waveform_widget import CHANNEL_COLORS, CHANNEL_COUNT, WaveformWidget
 
@@ -70,7 +70,7 @@ class TargetControl(QWidget):
         row.addWidget(self.label)
         self.minimum = CaptionLabel("0")
         self.minimum.setFixedWidth(28)
-        self.minimum.setAlignment(Qt.AlignCenter)
+        self.minimum.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.minimum.setAccessibleName(name + "最小值")
         self.minimum.setToolTip("最小值")
         self.maximum = self._line_edit(name + "最大值", str(endpoint), 96)
@@ -82,7 +82,7 @@ class TargetControl(QWidget):
             "LineEdit { background-color: #edf4ff; border: 1px solid #9ebce8; }",
             "LineEdit { background-color: #223349; border: 1px solid #42658e; }",
         )
-        self.slider = Slider(Qt.Horizontal)
+        self.slider = Slider(Qt.Orientation.Horizontal)
         self.slider.setRange(0, 10000)
         self.slider.setAccessibleName(name + "目标滑条")
         # qfluentwidgets 的圆点是覆盖在轨道上的子控件，会吞掉按下与拖动事件：
@@ -90,12 +90,12 @@ class TargetControl(QWidget):
         # 让圆点对鼠标透明，事件直接落到滑条本身，拖动两个方向都生效。
         handle = getattr(self.slider, "handle", None)
         if handle is not None:
-            handle.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            handle.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         row.addWidget(self.minimum)
         scale = QVBoxLayout()
         scale.setSpacing(0)
         self.slider_value = CaptionLabel("0.00")
-        self.slider_value.setAlignment(Qt.AlignCenter)
+        self.slider_value.setAlignment(Qt.AlignmentFlag.AlignCenter)
         scale.addWidget(self.slider_value)
         scale.addWidget(self.slider)
         row.addLayout(scale, 1)
@@ -253,13 +253,13 @@ class ControlPage(ContentPage):
             channel.addWidget(badge)
             column = QVBoxLayout()
             column.setSpacing(0)
-            column.setAlignment(Qt.AlignVCenter)
+            column.setAlignment(Qt.AlignmentFlag.AlignVCenter)
             column.addWidget(combo)
             reading = QHBoxLayout()
             reading.addWidget(CaptionLabel(f"CH {index}"))
             value = StrongBodyLabel("--")
-            value.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             value.setFixedHeight(22)
             reading.addWidget(value, 1)
             column.addLayout(reading)
@@ -271,7 +271,7 @@ class ControlPage(ContentPage):
             toggle.setEnabled(False)
             toggle.setAccessibleName(f"通道 {index} 采样")
             toggle.setToolTip(f"通道 {index} 开始采样")
-            channel.addWidget(toggle, 0, Qt.AlignVCenter)
+            channel.addWidget(toggle, 0, Qt.AlignmentFlag.AlignVCenter)
             channels.addLayout(channel)
             self.wave_ch.append(combo)
             self.wave_badges.append(badge)
@@ -323,7 +323,7 @@ class ControlPage(ContentPage):
 
         content.insertWidget(1, HorizontalSeparator())
         self.control_card = QWidget()
-        self.control_card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.control_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         control_body = QHBoxLayout(self.control_card)
         control_body.setContentsMargins(0, 0, 0, 0)
         control_body.setSpacing(12)
@@ -358,7 +358,7 @@ class ControlPage(ContentPage):
             self.mode_stack.addWidget(builder())
         control_body.addWidget(self.mode_stack, 1)
         control_body.addLayout(mode)
-        control_body.addWidget(self.enable_button, 0, Qt.AlignTop)
+        control_body.addWidget(self.enable_button, 0, Qt.AlignmentFlag.AlignTop)
         content.insertWidget(1, self.control_card)
 
         # 对外暴露的三个目标控件：位置 / 速度 / 电流
@@ -458,8 +458,8 @@ class ControlPage(ContentPage):
         self.speed_watch.clicked.connect(self._request_speed_test)
         self.speed_hint = CaptionLabel("先使能速度模式。测试会清空波形，依次运行两个速度，完成后自动释放。")
         self.speed_hint.setMinimumWidth(0)
-        self.speed_hint.setTextFormat(Qt.PlainText)
-        self.speed_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.speed_hint.setTextFormat(Qt.TextFormat.PlainText)
+        self.speed_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.speed_analysis = PushButton("查看结果")
         self.speed_analysis.setEnabled(False)
         self.speed_analysis.clicked.connect(lambda: QMessageBox.information(
@@ -487,7 +487,7 @@ class ControlPage(ContentPage):
             "先确认限流与机械行程，在实际负载下从小幅速度变化开始。\n"
             "逐步提高 Kp 改善跟踪，出现振荡就回退。再逐步增加 Ki 消除持续误差。\n"
             "电流长期满载时先检查负载与加速度。速度参考包含加减速规划。"))
-        menu.exec_(self.speed_more.mapToGlobal(self.speed_more.rect().bottomLeft()))
+        menu.exec(self.speed_more.mapToGlobal(self.speed_more.rect().bottomLeft()))
         menu.deleteLater()
 
     def _request_speed_test(self):
@@ -536,6 +536,7 @@ class ControlPage(ContentPage):
             self._ripple_timer = QTimer(dialog)
             self._ripple_timer.setSingleShot(True)
             self._ripple_timer.timeout.connect(lambda:self.ripple_reply(b""))
+            layout.activate()
         self._ripple_dialog.show()
         self._ripple_send(0)
 

@@ -5,9 +5,10 @@ import unittest
 from unittest.mock import call, patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import struct
-from PyQt5.QtCore import Qt
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QSizePolicy
+from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, Qt, SIGNAL
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QSizePolicy
 from qfluentwidgets import (
     isDarkTheme, PushButton, ToolButton, Theme, setTheme, TitleLabel, Pivot,
     PlainTextEdit, LineEdit, ProgressBar, ComboBox,
@@ -40,9 +41,11 @@ class UITest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        # unittest 没有进入应用主循环，需显式停止端口扫描并处理延迟销毁。
+        cls.window.device_service.serial.shutdown()
         cls.window.close()
         cls.window.deleteLater()
-        cls.app.processEvents()
+        cls.app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     def test_flux_calibration_applies_only_on_confirmed_ram_update(self):
         from app.services.device_service import DeviceService
@@ -454,7 +457,7 @@ class UITest(unittest.TestCase):
             self.assertIs(config.stack.currentWidget(), tab)
 
     def test_controller_scope_dialog(self):
-        from PyQt5.QtCore import QTimer
+        from PySide6.QtCore import QTimer
         from qfluentwidgets import CheckBox, MessageBoxBase
         card = self.window.config_page.motor_calibration
         for expected in (None, 2, 3, 4, 5):
@@ -474,10 +477,28 @@ class UITest(unittest.TestCase):
         controller = next(b for b in card.findChildren(PushButton)
                           if b.property("calibrationCommand")=="controller")
         with patch.object(card,"_controller_scope",return_value=5), \
-             patch.object(s,"check_anticog_ready"), patch.object(AnticogDialog,"exec_") as shown, \
+             patch.object(s,"check_anticog_ready"), patch.object(AnticogDialog,"exec") as shown, \
              patch.object(s.serial,"send") as send:
             controller.click()
             shown.assert_called_once()
+            send.assert_not_called()
+
+    def test_anticog_dialog_offline(self):
+        from app.anticog_dialog import AnticogDialog
+
+        service = self.window.device_service
+        with patch.object(service, "_connected", False), patch.object(service.serial, "send") as send:
+            dialog = AnticogDialog(service, "1")
+            self.addCleanup(dialog.deleteLater)
+            self.addCleanup(dialog.close)
+            dialog.show()
+            self.app.processEvents()
+            self.assertTrue(dialog.isVisible())
+            self.assertFalse(dialog.grab().isNull())
+            self.assertIn("USB", dialog.log.toPlainText())
+            self.assertIsNone(dialog.job)
+            dialog.stop.click()
+            self.assertFalse(dialog.isVisible())
             send.assert_not_called()
 
     def test_anticog_cancel(self):
@@ -507,7 +528,7 @@ class UITest(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             target = str(Path(tmp) / "dir_test.json")
             with patch("app.anticog_dialog.QFileDialog.getSaveFileName", return_value=(target, "JSON (*.json)")), \
-                 patch("app.anticog_dialog.MessageBox.exec_", return_value=1), \
+                 patch("app.anticog_dialog.MessageBox.exec", return_value=1), \
                  patch.object(s, "check_anticog_ready"), \
                  patch.object(s.serial, "begin_calibration"), \
                  patch("app.anticog_dialog.ProfileJob.start") as started:
@@ -598,7 +619,7 @@ class UITest(unittest.TestCase):
             serial.is_usb = serial.send.return_value = True
             serial.stream_stats.return_value = (0,)*6
             serial.take_stream_frames.side_effect = [([(0,0,0)]*100, 0), (list(sweep_samples()), 0)]
-            confirm.return_value.exec_.return_value = True
+            confirm.return_value.exec.return_value = True
             s._handle_config_action("calibrate", dict(command=CmdId.CMD_PID_TUNNING, values=dict(scope=2, tune_current=20.)))
             self.assertEqual(serial.send.call_args.args[0], stream)
             s._on_frame(stream, ack)
@@ -607,7 +628,7 @@ class UITest(unittest.TestCase):
             s._on_frame(CmdId.CMD_MECH_TUNNING, done)
             self.assertEqual(serial.send.call_args.args[0], stream)
             s._on_frame(stream, ack)
-            confirm.return_value.exec_.assert_called_once()
+            confirm.return_value.exec.assert_called_once()
             cmd, data = serial.send.call_args.args
             self.assertEqual((cmd, len(data)), (CmdId.CMD_PID_TUNNING, 13))
             s._on_frame(cmd, done)
@@ -764,7 +785,7 @@ class UITest(unittest.TestCase):
             self.assertEqual(button.x(), page.config_file.x())
             self.assertTrue(button.toolTip())
             self.assertEqual(button.toolTip(), button.accessibleName())
-            self.assertGreaterEqual(button.receivers(button.clicked), 1)
+            self.assertGreaterEqual(button.receivers(SIGNAL("clicked()")), 1)
 
         parameter = page.parameters[Pidx.PARAM_MOTOR_RS]
         self.assertIsInstance(parameter, ParameterInput)
@@ -774,7 +795,7 @@ class UITest(unittest.TestCase):
         self.assertEqual(parameter.label.text(), expected_label)
         self.assertEqual(parameter.label.width(), ParameterInput.DEFAULT_LABEL_WIDTH)
         self.assertGreaterEqual(parameter.editor.minimumWidth(), ParameterInput.EDITOR_MIN_WIDTH)
-        self.assertEqual(parameter.editor.sizePolicy().horizontalPolicy(), QSizePolicy.Expanding)
+        self.assertEqual(parameter.editor.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Expanding)
         parameter.set_label_width(210)
         self.assertEqual(parameter.label.width(), 210)
         for button in (parameter.write_button, parameter.default_button, parameter.read_button):
@@ -852,7 +873,7 @@ class UITest(unittest.TestCase):
         parameter = ParameterInput("电流", "test/current", unit="A", label_width=92)
         self.assertEqual(parameter.label.text(), "电流（A）")
         self.assertEqual(parameter.label.width(), 92)
-        self.assertEqual(parameter.editor.sizePolicy().horizontalPolicy(), QSizePolicy.Expanding)
+        self.assertEqual(parameter.editor.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Expanding)
         for button in (parameter.write_button, parameter.default_button, parameter.read_button):
             self.assertEqual(button.size().width(), 32)
             self.assertEqual(button.size().height(), 32)
@@ -990,6 +1011,7 @@ class UITest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ripple.pack(1,[(24,1,0),(24,2,0)])
         finally:
+            page._ripple_dialog.close()
             page.deleteLater()
 
     def test_speed_capture(self):
@@ -1170,8 +1192,48 @@ class UITest(unittest.TestCase):
             page.action_requested.disconnect()
             page.deleteLater()
 
+    def test_waveform_refresh_and_wheel_zoom(self):
+        import pyqtgraph as pg
+
+        self.assertEqual(pg.Qt.QT_LIB, "PySide6")
+        canvas = WaveformWidget(max_points=30)
+        self.addCleanup(canvas.deleteLater)
+        self.addCleanup(canvas.close)
+        canvas.show()
+        for row in range(3):
+            canvas.add_waveform_data(row, [row + 1., 2., 3., 4.])
+        QTest.qWait(100)  # 由 16 ms 定时器实际刷新，不手动调用绘制函数。
+        for row, curve in enumerate(canvas.curves):
+            self.assertEqual(curve.getData()[1].tolist(), [row + 1., 2., 3., 4.])
+        canvas.auto_scale_axes()
+        plot = canvas.plot_widget
+        self.assertEqual(plot.getAxis("left").labelText, "幅值")
+        self.assertFalse(plot.grab().isNull())
+        viewport = plot.viewport()
+        center = viewport.rect().center()
+
+        def zoom(modifier):
+            event = QWheelEvent(center, viewport.mapToGlobal(center), QPoint(), QPoint(0, 120),
+                                Qt.MouseButton.NoButton, modifier, Qt.ScrollPhase.ScrollUpdate, False)
+            self.app.sendEvent(viewport, event)
+            self.assertTrue(event.isAccepted())
+            return plot.viewRange()
+
+        x, y = plot.viewRange()
+        x1, y1 = zoom(Qt.KeyboardModifier.NoModifier)
+        self.assertEqual(x1, x)
+        self.assertLess(y1[1] - y1[0], y[1] - y[0])
+        self.assertEqual((canvas.auto_x, canvas.auto_y), (True, False))
+        x2, y2 = zoom(Qt.KeyboardModifier.ShiftModifier)
+        self.assertLess(x2[1] - x2[0], x1[1] - x1[0])
+        self.assertEqual(y2, y1)
+        self.assertFalse(canvas.auto_x)
+        QTest.mouseDClick(viewport, Qt.MouseButton.LeftButton, pos=center)
+        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, pos=center)
+        self.assertTrue(canvas.auto_x and canvas.auto_y)
+
     def test_waveform_draw_reuses_buffer(self):
-        from PyQt5.QtCore import QPointF
+        from PySide6.QtCore import QPointF
         canvas = WaveformWidget(max_points=4, min_view_points=2, max_view_points=3)
         canvas.show()
         try:
@@ -1252,13 +1314,20 @@ class UITest(unittest.TestCase):
         initial_y = w.stackedWidget.y()
         with patch.object(w.device_service.serial, "send") as send:
             button.click()
-            self.assertTrue(top.expand_animation.state())
+            self.assertEqual(top.expand_animation.state(), QAbstractAnimation.State.Running)
             QTest.qWait(220)
+            self.assertEqual(top.expand_animation.state(), QAbstractAnimation.State.Stopped)
             self.assertTrue(top.card.isAncestorOf(w.control_page))
             self.assertTrue(w.control_page.isVisible())
             self.assertTrue(w.terminal_page.isVisible())
             self.assertGreater(top.height(), initial_height)
             self.assertGreater(w.stackedWidget.y(), initial_y)
+            size = w.size()
+            try:
+                w.resize(w.width(), w.height() + 80)
+                self.assertEqual(top.reveal.height(), w.control_page.height())
+            finally:
+                w.resize(size)
             w.config_page.page_buttons["motor"].click()
             QTest.qWait(360)
             self.assertTrue(button.isChecked())
@@ -1737,7 +1806,7 @@ class UITest(unittest.TestCase):
 
     def test_flash_firmware_builds_dfu_command(self):
         import tempfile
-        from PyQt5.QtCore import QProcess
+        from PySide6.QtCore import QProcess
         service = self.window.device_service
         status = self.window.top_area
         with tempfile.NamedTemporaryFile(suffix=".bin") as tmp:
@@ -1758,7 +1827,7 @@ class UITest(unittest.TestCase):
                     self.assertIs(service._flash_process, process)
                     self.assertFalse(status.flash_but.isEnabled())
                 # 退出枚举比较要用真实 QProcess，放在 patch 之外模拟正常退出。
-                service._flash_finished(process, 0, QProcess.NormalExit)
+                service._flash_finished(process, 0, QProcess.ExitStatus.NormalExit)
                 self.assertIsNone(service._flash_process)
                 self.assertTrue(status.flash_but.isEnabled())
                 self.assertEqual(status.host_output.text(), "烧录完成")
@@ -1865,23 +1934,24 @@ class UITest(unittest.TestCase):
 
     def test_theme_and_local_controls(self):
         setTheme(Theme.DARK, save=False)
-        QTest.mouseClick(self.window.top_area.theme_toggle, Qt.LeftButton)
+        QTest.mouseClick(self.window.top_area.theme_toggle, Qt.MouseButton.LeftButton)
         self.assertFalse(isDarkTheme())
-        QTest.mouseClick(self.window.top_area.theme_toggle, Qt.LeftButton)
+        QTest.mouseClick(self.window.top_area.theme_toggle, Qt.MouseButton.LeftButton)
         self.assertTrue(isDarkTheme())
 
     def test_visual_consistency(self):
         w = self.window
-        combo = w.config_page.config_file
-        self.assertIsInstance(combo, CompactComboBox)
+        self.assertIsInstance(w.config_page.config_file, CompactComboBox)
         w.config_page.page_buttons["motor"].click()
         QTest.qWait(260)
-        QTest.mouseClick(combo, Qt.LeftButton)
-        self.app.processEvents()
-        self.assertIsNotNone(combo.dropMenu)
-        self.assertTrue(combo.dropMenu.isVisible())
-        self.assertEqual(combo.dropMenu.actions()[0].text(), combo.currentText())
-        combo.dropMenu.close()
+        for combo in (w.config_page.config_file, w.top_area.com_port):
+            QTest.mouseClick(combo, Qt.MouseButton.LeftButton)
+            self.app.processEvents()
+            self.assertIsNotNone(combo.dropMenu)
+            self.assertTrue(combo.dropMenu.isVisible())
+            self.assertEqual(len(combo.dropMenu.actions()), combo.count())
+            self.assertEqual(combo.dropMenu.actions()[combo.currentIndex()].text(), combo.currentText())
+            combo.dropMenu.close()
         for card in w.findChildren(SurfaceCard):
             self.assertEqual(card.borderRadius, 8)
             self.assertEqual(card._hoverBackgroundColor(), card._normalBackgroundColor())

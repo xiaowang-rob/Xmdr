@@ -2,10 +2,9 @@
 
 from pathlib import Path
 
-from PyQt5.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QSizePolicy, QFileDialog, QLayout
-from PyQt5.QtCore import Qt, pyqtSignal, QEasingCurve, QVariantAnimation
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QSizePolicy, QFileDialog, QLayout
+from PySide6.QtCore import Qt, Signal, QAbstractAnimation, QEasingCurve, QVariantAnimation
 from qfluentwidgets import (
-    ComboBox,
     CaptionLabel,
     StrongBodyLabel,
     ToolButton,
@@ -18,6 +17,7 @@ from qfluentwidgets import (
     setTheme,
     isDarkTheme,
 )
+from app.combo_box import ComboBox
 from app.ui_components import preview_button, SurfaceCard, style_console_line
 
 # 上位机软件版本；固件版本由 CMD_CONNECT 回包回填。
@@ -27,7 +27,7 @@ TOOL_VERSION = "0.3.0"
 class FirmwareFileEdit(LineEdit):
     """只读固件栏，点击直接弹出文件选择对话框。"""
 
-    file_selected = pyqtSignal(str)
+    file_selected = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -37,13 +37,13 @@ class FirmwareFileEdit(LineEdit):
         self.setFixedHeight(32)
         self.setMinimumWidth(150)
         self.setPlaceholderText("选择固件文件")
-        self.setFocusPolicy(Qt.NoFocus)
-        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName("选择固件文件")
         self.setToolTip("点击选择固件文件")
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton:
             self.choose_file()
         super().mousePressEvent(event)
 
@@ -64,8 +64,8 @@ class FirmwareFileEdit(LineEdit):
 
 
 class StatusBar(QWidget):
-    status_changed = pyqtSignal(object, object)
-    action_requested = pyqtSignal(str)
+    status_changed = Signal(object, object)
+    action_requested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -135,7 +135,7 @@ class StatusBar(QWidget):
         self.host_output.setFixedHeight(32)
         self.host_output.setMinimumWidth(140)
         self.host_output.setPlaceholderText("上位机执行输出")
-        self.host_output.setFocusPolicy(Qt.NoFocus)
+        self.host_output.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         style_console_line(self.host_output)
         self.host_output.setAccessibleName("日志终端")
         self.host_output.setToolTip("日志终端：上位机最新执行输出")
@@ -166,7 +166,7 @@ class StatusBar(QWidget):
         for key, title, hint in (("current", "电流", "当前电流"), ("duty", "占空比", "输出占空比")):
             status.addWidget(CaptionLabel(title))
             value = StrongBodyLabel("—")
-            value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             value.setAccessibleName(hint)
             value.setFixedWidth(76)
             bar = ProgressBar(self.card)
@@ -181,7 +181,7 @@ class StatusBar(QWidget):
 
         self.error = self.warnings = "—"
         self.alert = StrongBodyLabel("—")
-        self.alert.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.alert.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.alert.setMinimumWidth(110)
         status.addWidget(self.alert, 1)
         self.reset_button = preview_button("清除错误")
@@ -200,7 +200,7 @@ class StatusBar(QWidget):
         self.control_toggle.setToolTip("展开控制面板")
         content.addLayout(status)
         main.addWidget(self.card)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def attach_controls(self, controls):
         # 裁剪整个控制区，展开时不压缩曲线、滑条和按钮。
@@ -212,14 +212,14 @@ class StatusBar(QWidget):
         self.reveal.setFixedHeight(0)
         self.reveal.hide()
         layout = QVBoxLayout(self.reveal)
-        layout.setSizeConstraint(QLayout.SetNoConstraint)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setAlignment(Qt.AlignTop)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         layout.addWidget(controls)
         self.card.layout().addWidget(self.reveal)
         self.expand_animation = QVariantAnimation(self)
         self.expand_animation.setDuration(150)
-        self.expand_animation.setEasingCurve(QEasingCurve.OutQuad)
+        self.expand_animation.setEasingCurve(QEasingCurve.Type.OutQuad)
         self.expand_animation.valueChanged.connect(self.reveal.setFixedHeight)
         self.expand_animation.finished.connect(self._finish_expansion)
         self.control_toggle.toggled.connect(self._toggle_controls)
@@ -228,7 +228,7 @@ class StatusBar(QWidget):
     def fit_controls(self, window_height):
         height = max(self.controls.minimumSizeHint().height(), min(520, window_height - 530))
         self.controls.setFixedHeight(height)
-        if self.control_toggle.isChecked() and not self.expand_animation.state():
+        if self.control_toggle.isChecked() and self.expand_animation.state() == QAbstractAnimation.State.Stopped:
             self.reveal.setFixedHeight(height)
 
     def _toggle_controls(self, expanded):
@@ -302,7 +302,7 @@ class StatusBar(QWidget):
         self.alert.setStyleSheet(f"color: {color};" if color else "")
         self.alert.setAccessibleName(text)
         self.alert.setToolTip(text)
-        self.alert.setText(self.alert.fontMetrics().elidedText(text, Qt.ElideRight, self.alert.width()))
+        self.alert.setText(self.alert.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, self.alert.width()))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

@@ -1,8 +1,8 @@
 """
-PyQt5 cinematic splash animation for the supplied X logo.
+PySide6 cinematic splash animation for the supplied X logo.
 
 Requirements:
-    pip install PyQt5
+    pip install PySide6
 
 Usage:
     from cyber_splash import show_splash
@@ -19,12 +19,12 @@ import math
 import random
 import sys
 
-from PyQt5.QtCore import Qt, QTimer, QElapsedTimer, QRectF, QPointF, QByteArray
-from PyQt5.QtGui import QColor, QPainter, QPen, QBrush, QRadialGradient, QFont
-from PyQt5.QtSvg import QSvgRenderer
-from PyQt5.QtWidgets import QApplication, QWidget
-from PyQt5.QtCore import QPropertyAnimation, QEasingCurve
-from PyQt5.QtWidgets import QGraphicsOpacityEffect
+from PySide6.QtCore import (
+    Qt, QTimer, QElapsedTimer, QRectF, QPointF, QByteArray, QPropertyAnimation, QEasingCurve,
+)
+from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QRadialGradient, QFont
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect, QWidget
 
 _APP_DIR = Path(__file__).resolve().parent
 _LOGO_PATH = _APP_DIR / "images" / "logo.svg"
@@ -41,10 +41,14 @@ class CyberSplash(QWidget):
         self.main_window = main_window
         self.duration_ms = duration_ms or self.DURATION_MS
 
-        self.setWindowFlags(Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool)
+        self._offscreen = QApplication.platformName() == "offscreen"
+        flags = Qt.WindowType.FramelessWindowHint
+        if not self._offscreen:
+            flags |= Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
+        self.setWindowFlags(flags)
 
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setAttribute(Qt.WA_ShowWithoutActivating, False)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
 
         # ==================================================
         # 核心修改：统一让启动画面和主界面完全对齐
@@ -136,8 +140,9 @@ class CyberSplash(QWidget):
         self._clock.start()
         self._timer.start(16)
         self.show()
-        self.raise_()
-        self.activateWindow()
+        if not self._offscreen:
+            self.raise_()
+            self.activateWindow()
 
     def _tick(self):
         self._elapsed = self._clock.elapsed()
@@ -152,8 +157,8 @@ class CyberSplash(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing, True)
-        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
         w, h = self.width(), self.height()
         t = self._elapsed / 1000.0
@@ -187,7 +192,7 @@ class CyberSplash(QWidget):
             y = ny * h + drift_y
             pulse = 0.55 + 0.45 * math.sin(t * 2.0 + phase)
             color = QColor(255, 174, 91, int(92 * alpha * pulse))
-            p.setPen(Qt.NoPen)
+            p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(color)
             p.drawEllipse(QPointF(x, y), radius, radius)
         p.restore()
@@ -198,7 +203,7 @@ class CyberSplash(QWidget):
             ring_radius = min(w, h) * (0.13 + 0.28 * self._ease_out(ring_phase))
             ring_alpha = int(105 * (1.0 - ring_phase) ** 0.7)
             p.save()
-            p.setBrush(Qt.NoBrush)
+            p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(232, 145, 66, ring_alpha), 1.15))
             p.drawEllipse(QPointF(cx, cy), ring_radius, ring_radius)
             p.setPen(QPen(QColor(191, 111, 48, int(ring_alpha * 0.34)), 1))
@@ -226,7 +231,7 @@ class CyberSplash(QWidget):
 
         p.save()
         p.setOpacity(logo_alpha * 0.18)
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         # Multiple offset passes create a clean neon bloom without external effects.
         for spread, alpha in ((10, 0.18), (6, 0.28), (3, 0.42)):
             p.setOpacity(logo_alpha * alpha)
@@ -264,12 +269,12 @@ class CyberSplash(QWidget):
         p.save()
         p.setPen(QColor(238, 218, 194, text_alpha))
         font = QFont("Segoe UI", 10)
-        font.setLetterSpacing(QFont.AbsoluteSpacing, 5.0)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 5.0)
         p.setFont(font)
         caption_y = cy + logo_h * 0.82 + 28
         p.drawText(
             QRectF(0, caption_y, w, 24),
-            Qt.AlignHCenter | Qt.AlignVCenter,
+            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter,
             "X Motor Drive — Tool",
         )
         p.setPen(QPen(QColor(205, 126, 59, int(text_alpha * 0.48)), 1))
@@ -294,28 +299,27 @@ class CyberSplash(QWidget):
         if self._fade_animation is not None:
             return
 
-        # ==================================================
-        # 1. 显示主界面 (初始透明度为 0)
-        # ==================================================
-        self.main_window.setWindowOpacity(0.0)
+        # 离屏插件不支持窗口透明度，改用和启动画面相同的控件淡入效果。
+        if self._offscreen:
+            effect = QGraphicsOpacityEffect(self.main_window)
+            effect.setOpacity(0.0)
+            self.main_window.setGraphicsEffect(effect)
+            self.main_win_fade = QPropertyAnimation(effect, b"opacity", self)
+        else:
+            self.main_window.setWindowOpacity(0.0)
+            self.main_win_fade = QPropertyAnimation(self.main_window, b"windowOpacity", self)
         self.main_window.show()
 
         # 因为 FluentWindow 是自定义绘制，稍微处理一下事件保证第一帧渲染完毕
         QApplication.processEvents()
 
-        self.main_window.raise_()
-        self.main_window.activateWindow()
-
-        # ==================================================
-        # 2. 主界面淡入 (FluentWindow 支持 windowOpacity)
-        # ==================================================
-        self.main_win_fade = QPropertyAnimation(
-            self.main_window, b"windowOpacity", self
-        )
+        if not self._offscreen:
+            self.main_window.raise_()
+            self.main_window.activateWindow()
         self.main_win_fade.setDuration(600)  # 稍微放慢一点，更有质感
         self.main_win_fade.setStartValue(0.0)
         self.main_win_fade.setEndValue(1.0)
-        self.main_win_fade.setEasingCurve(QEasingCurve.OutCubic)
+        self.main_win_fade.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.main_win_fade.start()
 
         # ==================================================
@@ -325,13 +329,14 @@ class CyberSplash(QWidget):
         self._fade_animation.setDuration(600)  # 与主界面同步
         self._fade_animation.setStartValue(1.0)
         self._fade_animation.setEndValue(0.0)
-        self._fade_animation.setEasingCurve(QEasingCurve.OutCubic)
+        self._fade_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
 
         self._fade_animation.finished.connect(self._on_fade_finished)
         self._fade_animation.start()
 
     def _on_fade_finished(self):
-        # 动画结束，隐藏启动画面
+        if self._offscreen:
+            self.main_window.setGraphicsEffect(None)
         self.close()
 
 
@@ -347,14 +352,14 @@ def show_splash(main_window, duration_ms=CyberSplash.DURATION_MS):
 
 if __name__ == "__main__":
     # Standalone preview. Replace DemoWindow with your real main window.
-    from PyQt5.QtWidgets import QMainWindow, QLabel
+    from PySide6.QtWidgets import QMainWindow, QLabel
 
     app = QApplication(sys.argv)
     demo = QMainWindow()
     demo.setWindowTitle("X Motor Drive — Tool")
     demo.resize(1100, 720)
     label = QLabel("MAIN APPLICATION", demo)
-    label.setAlignment(Qt.AlignCenter)
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
     demo.setCentralWidget(label)
     splash = show_splash(demo)
-    sys.exit(app.exec_())
+    sys.exit(app.exec())

@@ -1,6 +1,6 @@
 # XDr-S 全栈架构说明（Firmware · Protocol · Host）
 
-本文档面向后续代码阅读与二次开发，梳理 **STM32G474 固件**、**单一真源协议** 与 **PyQt5 上位机** 的模块边界、实时链路与核心状态机。
+本文档面向后续代码阅读与二次开发，梳理 **STM32G474 固件**、**单一真源协议** 与 **PySide6 上位机** 的模块边界、实时链路与核心状态机。
 
 ---
 
@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-    subgraph Host["上位机 software/ (PyQt5)"]
+    subgraph Host["上位机 software/ (PySide6 + PySide6-Fluent-Widgets)"]
         UI["页面层<br/>control_page / config_page / status_bar"]
         DS["DeviceService 核心门面<br/>device_service.py"]
         M1["TelemetryMixin<br/>心跳 / 波形 / 速度测试"]
@@ -92,5 +92,5 @@ flowchart LR
 ## 5. 回归与验证入口
 
 - **协议一致性**：`python protocol/gen_protocol.py --check`
-- **上位机全量单测**：`python -m unittest discover -s software -p "test_*.py"`（当前 `172/172 OK`）
+- **上位机全量单测** 使用项目虚拟环境运行 `python -m unittest discover -s software -p "test_*.py"`，离屏设置见 [上位机测试说明](software/README.md#测试)。
 - **固件 Production 构建**：`cmake --build --preset Production`（在 `firmware/` 目录下）

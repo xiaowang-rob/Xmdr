@@ -14,7 +14,7 @@ from queue import Empty, Full, Queue
 from app.services import payload_codec as codec
 from protocol import FbId
 
-from PyQt5.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
+from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
 
 try:
     import serial
@@ -69,16 +69,16 @@ class CommandQueue(Queue):
 
 
 class SerialService(QObject):
-    ports_changed = pyqtSignal(list)
-    connected = pyqtSignal(object)
-    disconnected = pyqtSignal(str)
-    frame_received = pyqtSignal(int, bytes)
-    log = pyqtSignal(str)
-    error = pyqtSignal(str)
-    _transport_failed = pyqtSignal(str, int)
-    _incoming = pyqtSignal(int, bytes, int)
-    _transition_finished = pyqtSignal()
-    busy_changed = pyqtSignal(bool)
+    ports_changed = Signal(list)
+    connected = Signal(object)
+    disconnected = Signal(str)
+    frame_received = Signal(int, bytes)
+    log = Signal(str)
+    error = Signal(str)
+    _transport_failed = Signal(str, int)
+    _incoming = Signal(int, bytes, int)
+    _transition_finished = Signal()
+    busy_changed = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)

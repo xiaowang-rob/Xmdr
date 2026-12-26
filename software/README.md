@@ -4,12 +4,14 @@
 
 ## 启动
 
-在 Windows 的仓库根目录运行：
+界面使用 PySide6、PySide6-Fluent-Widgets 和 pyqtgraph。建议使用独立虚拟环境。不同 Qt 绑定的 Fluent Widgets 共用 `qfluentwidgets` 模块，迁移已有环境时请先卸载旧版 Fluent Widgets 和对应的无边框窗口包。
+
+在 Windows 的仓库根目录运行以下命令启动上位机。
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r xdr-tool/requirements.txt
-.\.venv\Scripts\python.exe xdr-tool/start.py
+.\.venv\Scripts\python.exe -m pip install -r software/requirements.txt
+.\.venv\Scripts\python.exe software/start.py
 ```
 
 首次连接后先读取全部参数，并将界面中的可写字段另存为本地配置。读取按回复逐项推进。出现超时或解析错误时，请重新读取并核对。写入设备后会逐项回读再应用。保存到设备会使支持该功能的固件复位，复位后请手动连接。
@@ -153,7 +155,7 @@ payload 在以下位置手工维护，生成脚本不会覆盖：
 安装 USB 枚举依赖（在仓库根目录执行）：
 
 ```bash
-python3 -m pip install -r xdr-tool/requirements.txt
+python3 -m pip install -r software/requirements.txt
 ```
 
 运行环境还需提供 libusb 1.0 后端。Linux 通常由发行版的 `libusb-1.0` 软件包提供，并需通过 udev 规则授予当前用户设备访问权限；Windows 需安装可被 PyUSB 加载的 libusb 后端，并为 APP、BL 对应的 USB 设备分别绑定 WinUSB（可用 Zadig）。
@@ -234,19 +236,27 @@ python bench_sincos.py coast1.csv coast2.csv check.csv
 协议测试不依赖 Qt：
 
 ```bash
-PYTHONPATH=xdr-tool python3 -B -m unittest discover -s xdr-tool -p test_protocol.py -v
+PYTHONPATH=software python3 -B -m unittest discover -s software -p test_protocol.py -v
 python3 -B -m unittest discover -s protocol -p 'test_*.py' -v
 python3 protocol/gen_protocol.py --check
 ```
 
-安装 PyQt5、QFluentWidgets 和相关运行依赖后，可在离屏模式运行 UI 回归：
+安装依赖后，在 Windows 仓库根目录运行上位机全量离屏回归。将文件模式换成 `test_ui.py` 即可单独验证界面。
+
+```powershell
+$env:QT_QPA_PLATFORM = "offscreen"
+.\.venv\Scripts\python.exe -m unittest discover -s software -p "test_*.py"
+Remove-Item Env:QT_QPA_PLATFORM
+```
+
+在 Bash 中可以单独运行 UI 测试。
 
 ```bash
-cd xdr-tool
+cd software
 QT_QPA_PLATFORM=offscreen python3 -B -m unittest test_ui -v
 ```
 
-它需要 Python、PyQt5、QFluentWidgets 和 `cffi` 后端版本一致。
+波形组件先导入 PySide6，pyqtgraph 会自动选择该绑定。如果系统已设置 `PYQTGRAPH_QT_LIB`，请确保其值为 `PySide6`。
 
 ## 正向低速整圈补偿（图形界面）
 

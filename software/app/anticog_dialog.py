@@ -3,8 +3,8 @@ import json
 import math
 from pathlib import Path
 
-from PyQt5.QtCore import Qt, QThread, QTimer, pyqtSignal
-from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QHBoxLayout, QVBoxLayout
+from PySide6.QtCore import QThread, QTimer, Signal
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QHBoxLayout, QVBoxLayout
 from qfluentwidgets import (BodyLabel, CaptionLabel, LineEdit, MessageBox, PlainTextEdit,
                             PrimaryPushButton, PushButton, SubtitleLabel, isDarkTheme)
 
@@ -14,7 +14,7 @@ from protocol import CmdId
 
 
 class ProfileJob(QThread):
-    progress = pyqtSignal(str)
+    progress = Signal(str)
 
     def __init__(self, service, action, path, current, parent):
         super().__init__(parent)
@@ -132,6 +132,7 @@ class AnticogDialog(QDialog):
         self.start.clicked.connect(lambda: self.begin("calibrate"))
         for button in self.buttons+[self.stop]:
             button.setAutoDefault(False)
+        layout.activate()
         QTimer.singleShot(0, self.query)
 
     def query(self):
@@ -164,7 +165,7 @@ class AnticogDialog(QDialog):
                           f"电流上限 {current:g} A。将自动正转 1、2 rad/s，最多 24 轮。")
                 confirm = MessageBox(title, detail + "请确认电机固定、轴端空载净空且可随时断电。", self)
                 confirm.yesButton.setText("启动校准")
-                if not confirm.exec_():
+                if not confirm.exec():
                     return
             elif action in ("install", "directional"):
                 title = "加载并启用整圈补偿" if action=="install" else "加载并启用双向表"

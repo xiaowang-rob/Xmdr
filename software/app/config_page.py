@@ -1,9 +1,9 @@
 """参数配置中心：协议驱动的参数卡片与固定校准栏。"""
 
 from math import pi
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QStackedWidget, QButtonGroup
-from qfluentwidgets import ComboBox, CaptionLabel, FluentIcon as FIF, HorizontalSeparator, PushButton, StrongBodyLabel
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QStackedWidget, QButtonGroup
+from qfluentwidgets import CaptionLabel, FluentIcon as FIF, HorizontalSeparator, PushButton, StrongBodyLabel
 from qfluentwidgets.components.navigation import SegmentedWidget
 
 from protocol import CmdId, PARAMETERS, Pidx
@@ -262,7 +262,7 @@ class ConfigPage(ContentPage):
         self.page_buttons = {}
         self.navigation = QButtonGroup(self)
         self.body_scroll, viewport = self.add_scroll("config_body")
-        viewport.setAlignment(Qt.Alignment())
+        viewport.setAlignment(Qt.AlignmentFlag(0))
         viewport.addWidget(self.stack, 1)
         self.main_layout.addWidget(self.body_scroll, 1)
 

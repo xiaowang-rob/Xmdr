@@ -2,8 +2,8 @@
 
 import struct
 
-from PyQt5.QtCore import QTimer
-from PyQt5.QtWidgets import QDialog
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QDialog
 
 from app.dialogs import TextInputDialog
 from app.parameter_input import parameter_text
@@ -419,7 +419,7 @@ class ParameterMixin:
     def _save_config_as(self):
         current = self.config_page.config_file.currentText() or "default"
         dialog = TextInputDialog("保存配置", "配置名称：", current, self.window)
-        if dialog.exec_() != QDialog.Accepted:
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         name = dialog.value()
         try:
@@ -442,7 +442,7 @@ class ParameterMixin:
             return
         from app.services import device_service as _ds
         box = _ds.MessageBox("删除配置", f"确定删除配置“{name}”吗？", self.window)
-        if box.exec_() != QDialog.Accepted:
+        if box.exec() != QDialog.DialogCode.Accepted:
             return
         try:
             self.config_store.delete(name)

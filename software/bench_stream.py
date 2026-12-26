@@ -4,7 +4,7 @@ import struct
 import tracemalloc
 import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
-from PyQt5.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 from app.waveform_widget import WaveformWidget
 from test_debug_cli import FakeFirmware
 from app.services.usb_transport import UsbFrameParser

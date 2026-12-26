@@ -369,10 +369,10 @@ class MechanicalTests(unittest.TestCase):
         c.subscription([], True, True)
         with self.assertRaises(ValueError):
             c.fit(.2)
-        box.return_value.exec_.return_value = False
+        box.return_value.exec.return_value = False
         DeviceService._confirm_sweep(s)
         s._send_payload.assert_not_called()
-        box.return_value.exec_.return_value = True
+        box.return_value.exec.return_value = True
         DeviceService._confirm_sweep(s)
         cmd, payload, _ = s._send_payload.call_args.args
         self.assertEqual(cmd, CmdId.CMD_PID_TUNNING)

@@ -7,10 +7,12 @@
 import logging
 
 import numpy as np
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 import pyqtgraph as pg
-from PyQt5.QtCore import QEvent, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QFont
-from PyQt5.QtWidgets import QVBoxLayout, QWidget
+
+from app.qt_fonts import prepare_offscreen_fonts
 
 logger = logging.getLogger("Wave")
 
@@ -28,8 +30,8 @@ DEFAULT_VIEW_SECONDS = 3.0
 class WaveformWidget(QWidget):
     """波形显示控件 - 支持 3 通道实时波形绘制。"""
 
-    auto_x_state_changed = pyqtSignal(bool)
-    auto_y_state_changed = pyqtSignal(bool)
+    auto_x_state_changed = Signal(bool)
+    auto_y_state_changed = Signal(bool)
 
     def __init__(
         self,
@@ -41,6 +43,7 @@ class WaveformWidget(QWidget):
         sample_interval_ms=STREAM_INTERVAL_MS,
         view_seconds=DEFAULT_VIEW_SECONDS,
     ):
+        prepare_offscreen_fonts()
         super().__init__(parent)
 
         # 核心配置
@@ -102,7 +105,7 @@ class WaveformWidget(QWidget):
         self._batch_timer.start(16)
 
         # ── 自动缩放定时器（200ms，与刷新解耦） ──
-        self.auto_scale_timer = QTimer()
+        self.auto_scale_timer = QTimer(self)
         self.auto_scale_timer.timeout.connect(self.auto_scale_axes)
         self.auto_scale_timer.start(200)
 
@@ -122,7 +125,7 @@ class WaveformWidget(QWidget):
             fill=pg.mkBrush(35, 35, 38, 220),
             anchor=(0.5, 1.5),
         )
-        self.hover_label.setFont(QFont("Arial", 10, QFont.Bold))
+        self.hover_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
         self.plot_widget.addItem(self.hover_label)
         self.hover_label.hide()
 
@@ -151,10 +154,11 @@ class WaveformWidget(QWidget):
 
         layout.addWidget(self.plot_widget)
         self.setLayout(layout)
+        layout.activate()
 
     # ---------- 事件处理 ----------
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Wheel:
+        if event.type() == QEvent.Type.Wheel:
             if obj is self.plot_widget.viewport():
                 self.handle_wheel_event(event)
                 return True
@@ -162,7 +166,7 @@ class WaveformWidget(QWidget):
 
     def handle_wheel_event(self, event):
         scale = 0.9 if event.angleDelta().y() > 0 else 1.1
-        if event.modifiers() & Qt.ShiftModifier:
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
             self.plot_widget.getViewBox().scaleBy(x=scale)
             self.set_auto_x_scale(False)
         else:

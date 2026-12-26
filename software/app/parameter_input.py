@@ -2,10 +2,11 @@
 
 import math
 import struct
-from PyQt5.QtCore import pyqtSignal
-from PyQt5.QtWidgets import QWidget, QHBoxLayout, QSizePolicy
-from qfluentwidgets import BodyLabel, ComboBox, LineEdit, FluentIcon as FIF
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QSizePolicy
+from qfluentwidgets import BodyLabel, LineEdit, FluentIcon as FIF
 
+from app.combo_box import ComboBox
 from protocol import Pidx
 
 # 界面单位与倍率。协议、预设和业务信号始终使用原始单位。
@@ -58,11 +59,11 @@ class ParameterInput(QWidget):
     DEFAULT_LABEL_WIDTH = 240
     EDITOR_MIN_WIDTH = 60
 
-    read_requested = pyqtSignal(object)
-    write_requested = pyqtSignal(object, object)
-    default_requested = pyqtSignal(object)
-    value_changed = pyqtSignal(object, object)
-    validation_failed = pyqtSignal(object, str)
+    read_requested = Signal(object)
+    write_requested = Signal(object, object)
+    default_requested = Signal(object)
+    value_changed = Signal(object, object)
+    validation_failed = Signal(object, str)
 
     def __init__(
         self,
@@ -111,7 +112,7 @@ class ParameterInput(QWidget):
         self.set_label_width(
             self.DEFAULT_LABEL_WIDTH if label_width is None else label_width
         )
-        self.label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
+        self.label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         self.editor = ComboBox() if options is not None else LineEdit()
         if options is not None:
             for index, item in enumerate(options):
@@ -119,7 +120,7 @@ class ParameterInput(QWidget):
                 self.editor.addItem(text, userData=self._convert(value))
         self.editor.setMinimumWidth(self.EDITOR_MIN_WIDTH)
         self.editor.setFixedHeight(32)
-        self.editor.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.editor.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.editor.setAccessibleName(self.label.text())
         self.label.setBuddy(self.editor)
 
@@ -133,7 +134,7 @@ class ParameterInput(QWidget):
         row.addWidget(self.editor, 1)
         for button in (self.write_button, self.default_button, self.read_button):
             button.setFixedSize(32, 32)
-            button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+            button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             row.addWidget(button)
             button.setProperty("deviceAction", True)
 

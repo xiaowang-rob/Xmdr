@@ -11,7 +11,7 @@ from pathlib import Path
 import struct
 from time import monotonic
 
-from PyQt5.QtCore import QObject, QTimer, QProcess
+from PySide6.QtCore import QObject, QTimer, QProcess
 from qfluentwidgets import FluentIcon as FIF, MessageBox
 from app.mechanical import Capture
 from app.ripple_trial import RippleTrial
@@ -597,7 +597,7 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
         process = QProcess(self)
         process.setProgram("dfu-util")
         process.setArguments(args)
-        process.setProcessChannelMode(QProcess.MergedChannels)
+        process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         process.readyReadStandardOutput.connect(
             lambda p=process: self._read_flash_output(p)
         )
@@ -624,14 +624,14 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
     def _flash_error(self, process, error):
         if process is not self._flash_process:
             return
-        if error == QProcess.FailedToStart:
+        if error == QProcess.ProcessError.FailedToStart:
             self._event("dfu-util 启动失败，请确认已安装并加入 PATH")
             self._finish_flash(process)
 
     def _flash_finished(self, process, code, exit_status):
         if process is not self._flash_process:
             return
-        if exit_status == QProcess.NormalExit and code == 0:
+        if exit_status == QProcess.ExitStatus.NormalExit and code == 0:
             self._event("烧录完成")
         else:
             self._event(f"烧录失败（退出码 {code}）")

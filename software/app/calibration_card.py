@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 import math
 
-from PyQt5.QtCore import pyqtSignal
-from PyQt5.QtWidgets import QHBoxLayout
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QHBoxLayout
 from qfluentwidgets import (BodyLabel, CheckBox, LineEdit, FluentIcon as FIF,
                             MessageBoxBase, SubtitleLabel, PlainTextEdit)
 
@@ -26,7 +26,7 @@ class CalibrationSpec:
 class CalibrationCard(PlainCard):
     """输入框与指令处于同一行，help 按钮始终可用。"""
 
-    action_requested = pyqtSignal(str, object)
+    action_requested = Signal(str, object)
 
     def __init__(self, spec: CalibrationSpec, parent=None):
         super().__init__(spec.scope, parent)
@@ -118,7 +118,7 @@ class CalibrationCard(PlainCard):
         for widget in choices:
             widget.toggled.connect(lambda on, choice=widget: select(choice, on))
         dialog.cancelButton.setText("取消")
-        if not dialog.exec_():
+        if not dialog.exec():
             return None
         return 5 if whole.isChecked() else 4 if trial.isChecked() else 3 if verify.isChecked() else 2
 
@@ -185,4 +185,4 @@ class CalibrationCard(PlainCard):
         dialog.viewLayout.addWidget(notes)
         dialog.cancelButton.hide()
         dialog.yesButton.setText("关闭")
-        dialog.exec_()
+        dialog.exec()

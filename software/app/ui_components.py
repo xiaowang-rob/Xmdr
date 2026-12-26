@@ -1,17 +1,18 @@
 """纯 UI 公共组件，不依赖设备协议或业务模块。"""
-from PyQt5.QtCore import Qt, QRectF, pyqtSignal
-from app.parameter_input import ParameterInput, VAL_TYPE_TO_UI
-from PyQt5.QtGui import QPainter, QFontDatabase
-from PyQt5.QtWidgets import (
+from PySide6.QtCore import Qt, QRectF, Signal
+from PySide6.QtGui import QPainter, QFontDatabase
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget,
     QStyle, QStyleOptionButton, QSizePolicy,
 )
 from protocol import PARAMETERS
 from qfluentwidgets import (
-    BodyLabel, CaptionLabel, StrongBodyLabel, ComboBox, LineEdit,
+    BodyLabel, CaptionLabel, StrongBodyLabel, LineEdit,
     PushButton, PrimaryPushButton, ToolButton, ToolTipFilter, Pivot, ScrollArea,
     SimpleCardWidget, FluentIcon as FIF, setCustomStyleSheet,
 )
+from app.combo_box import ComboBox
+from app.parameter_input import ParameterInput, VAL_TYPE_TO_UI
 
 
 class SurfaceCard(SimpleCardWidget):
@@ -33,15 +34,15 @@ class CompactComboBox(ComboBox):
         self.initStyleOption(option)
         option.text = ""
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        self.style().drawControl(QStyle.CE_PushButton, option, painter, self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
         FIF.DOCUMENT.render(painter, QRectF(7, 10, 14, 16))
         FIF.ARROW_DOWN.render(painter, QRectF(25, 16, 6, 6))
 
 
 def style_console(editor, compact=False):
     """上下位机输出采用同一套随主题变化的终端样式。"""
-    font = QFontDatabase.systemFont(QFontDatabase.FixedFont)
+    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
     font.setPointSize(10)
     editor.setFont(font)
     editor.setTabChangesFocus(True)
@@ -61,7 +62,7 @@ def style_console(editor, compact=False):
 
 def style_console_line(editor):
     """状态栏单行终端样式，不出现滚动条。"""
-    font = QFontDatabase.systemFont(QFontDatabase.FixedFont)
+    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
     font.setPointSize(10)
     editor.setFont(font)
     for_theme = []
@@ -168,7 +169,7 @@ class ScrollCard(FieldCard):
     """滚动参数卡片：参数多时只滚动卡片内部，卡片外布局保持固定。"""
     def __init__(self, title="", parent=None):
         super().__init__(title, parent)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -182,7 +183,7 @@ class ScrollCard(FieldCard):
         self.content = QVBoxLayout(self.view)
         self.content.setContentsMargins(16, 14, 16, 16)
         self.content.setSpacing(12)
-        self.content.setAlignment(Qt.AlignTop)
+        self.content.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.scroll.setWidget(self.view)
         outer.addWidget(self.scroll)
 
@@ -193,12 +194,12 @@ SectionCard = PlainCard
 
 class ContentPage(QWidget):
     """页面统一接口：UI 发布请求，业务层通过方法回填，不直接访问 editor。"""
-    parameter_read_requested = pyqtSignal(object)
-    parameter_write_requested = pyqtSignal(object, object)
-    parameter_default_requested = pyqtSignal(object)
-    parameter_changed = pyqtSignal(object, object)
-    validation_failed = pyqtSignal(object, str)
-    action_requested = pyqtSignal(str, object)
+    parameter_read_requested = Signal(object)
+    parameter_write_requested = Signal(object, object)
+    parameter_default_requested = Signal(object)
+    parameter_changed = Signal(object, object)
+    validation_failed = Signal(object, str)
+    action_requested = Signal(str, object)
 
     def bind_parameters(self):
         self.parameters = {}
@@ -280,7 +281,7 @@ class ContentPage(QWidget):
         layout = QVBoxLayout(view)
         layout.setContentsMargins(0, 0, 0, 4)
         layout.setSpacing(12)
-        layout.setAlignment(Qt.AlignTop)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         scroll.setWidget(view)
         return scroll, layout
 
@@ -318,5 +319,5 @@ def card_columns(layout, *cards):
     row = QHBoxLayout()
     row.setSpacing(12)
     for card in cards:
-        row.addWidget(card, 1, Qt.AlignTop)
+        row.addWidget(card, 1, Qt.AlignmentFlag.AlignTop)
     layout.addLayout(row)
