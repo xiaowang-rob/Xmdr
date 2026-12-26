@@ -56,7 +56,7 @@ bool mc_config_valid(const tParameter *p, const tMotorTiming *t) {
         !(p->fw_current_ratio >= 0.0f && p->fw_current_ratio <= 1.0f) ||
         p->plalpha < 0.0f || p->plalpha > 1.0f ||
         p->pos_pidmode > POS_PID_PC || p->pos_limit_mode > POS_LIMIT_BOTH ||
-        p->rotor_enc > ENC_SINCOS ||
+        p->rotor_enc > ENC_AS5047 || p->rotor_enc == 2u ||
         p->sensorless > SENSORLESS_HFISMO ||
         p->mit_kp > p->mit_kpmax || p->mit_kd > p->mit_kdmax)
         return false;
