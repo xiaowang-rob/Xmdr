@@ -184,7 +184,22 @@ static void enter_phase(xmc_t *cal, xmc_phase_t ph, float seconds)
     cal->n_skip = 0U;
     if (ph == XMC_L750 || ph == XMC_L1000) {
         float frequency = ph == XMC_L750 ? cal->cfg->f_l : cal->cfg->f_l2;
-        cal->n_skip = (uint32_t)ceilf(fmaxf(3.0f / frequency, cal->cfg->t_l_settle) * cal->cfg->fs);
+        const float three_cycles = 3.0f / frequency;
+        const float settle = cal->cfg->t_l_settle;
+        const float skip = (settle > three_cycles ? settle : three_cycles) * cal->cfg->fs;
+        if (!(skip < 0x1p32f)) {
+            cal->phase = XMC_FAULT;
+            cal->res.status = XMC_BAD_CONFIG;
+            return;
+        }
+        // Positive sample count. Increment only if truncation discarded a fraction.
+        const uint32_t whole = (uint32_t)skip;
+        cal->n_skip = whole + (skip > (float)whole);
+        if (cal->n_skip > UINT32_MAX - cal->n_end) {
+            cal->phase = XMC_FAULT;
+            cal->res.status = XMC_BAD_CONFIG;
+            return;
+        }
     }
     cal->n_half = cal->n_end / 2;
     cal->n_end += cal->n_skip;
@@ -245,11 +260,11 @@ void xmc_isr_sample(xmc_t *cal, const uint16_t adc[3])
                   (ib - ic) / 1.7320508075688772f, cal->v_alpha, cal->v_beta);
 }
 
-static float resistance_excitation(xmc_t *cal)
+// The synchronous R handoff reuses the basis computed for this PWM period.
+static float resistance_excitation(const xmc_t *cal)
 {
     float bias = cal->cfg->r_bias_fraction;
     float gain = cal->cfg->r_two_levels && !cal->r_high ? XMC_R_LOW_GAIN : 1.0f;
-    drive_basis(cal, cal->theta_r);
     return gain * cal->v_r * (bias + (1.0f - bias) * cal->drive_sin);
 }
 
@@ -297,8 +312,10 @@ void xmc_sample_paired(xmc_t *cal, float ialpha, float ibeta, float va, float vb
     /* generate the voltage for the NEXT PWM period */
     if (cal->phase == XMC_R_SETTLE || (cal->phase == XMC_R_MEASURE && cal->n < cal->n_end)) {
         cal->theta_r = advance_phase(cal->theta_r, cal->step_r);
-        float ramp = cal->phase == XMC_R_SETTLE && !cal->r_keep_bias ?
-            fminf(1.0f, 2.0f * cal->n / cal->n_end) : 1.0f;
+        drive_basis(cal, cal->theta_r);
+        float ramp = 1.0f;
+        if (cal->phase == XMC_R_SETTLE && !cal->r_keep_bias && cal->n < cal->n_end - cal->n_half)
+            ramp = 2.0f * cal->n / cal->n_end;
         cal->v_alpha = ramp * resistance_excitation(cal);
         cal->v_beta  = 0.0f;
     } else if ((cal->phase == XMC_L750) && cal->n < cal->n_end) {
@@ -563,7 +580,8 @@ void xmc_poll(xmc_t *cal)
             ++cal->debug.r_attempts;
             cal->v_r *= 1.5f;
             cal->r_keep_bias = false;
-            cal->theta_r = 0.0f;
+            cal->theta_r = cal->drive_sin = 0.0f;
+            cal->drive_cos = 1.0f;
             enter_phase(cal, XMC_R_SETTLE, c->t_settle);
             break;
         }

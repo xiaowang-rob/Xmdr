@@ -6,6 +6,7 @@
 #endif
 
 #define RL_DUTY_MAX 0.5f             // 留出同幅值 HFI 叠加所需调制余量
+#define RS_STAIRCASE_MAX_A 6.0f
 #define RS_WINDOW_MS 16.0f            // 12 个窗口构成单程线性扫幅
 #define RS_TRANSITION_MS 600.0f      // 以低点励磁拖动 120° 电角
 #define RS_SEARCH_RANGE_TIME_S 4.0f  // 搜索时从零扫到占空比上限的时间
@@ -149,11 +150,14 @@ static bool rl_spectral_start(tMotorCtrl *motor, float current, tMotorRlLimits l
     tune->rs_only = false;
     tune->low_axis = 0;
 #endif
+    // Ordinary three-phase RL requires a sampled bus and headroom for the upper DC step.
     if (precise) {
         if (motor->timing.dt != .00005f) return false;
         rs_begin(tune, current);
-    } else if (apply_allowed && current >= 1.5f && current <= 5.0f && motor->timing.dt == 0.00005f &&
-        0.75f * current * cfg->rs_est <= 0.65f) {
+    } else if (apply_allowed && current > 1.0f && current <= RS_STAIRCASE_MAX_A &&
+               motor->timing.dt == 0.00005f && motor->vbus >= limits.min_voltage &&
+               motor->vbus <= limits.max_voltage &&
+               0.75f * current * cfg->rs_est <= 0.10f * motor->vbus) {
         tune->precision = (tPrecisionRl){
             .active = true,
             .r_current = current,
@@ -382,8 +386,10 @@ bool mc_rl_tick(tMotorCtrl *motor, const tMcSample *sample) {
         return false;
     }
     float phase_peak = 0.0f;
-    // Same protection threshold as gate_drv. The calibration request scales excitation.
+    // Enforce both the hardware limit and the requested three-phase calibration limit.
     float trip_limit = tune->limits.max_current;
+    if (tune->diagnostic && tune->hfi_noenc && tune->precision.aligned)
+        trip_limit = fminf(trip_limit, tune->diagnostic_limit);
 #if XDR_RS_BENCH
     if (tune->diagnostic && tune->rs_only)
         trip_limit = fminf(trip_limit, tune->diagnostic_limit);
@@ -403,7 +409,7 @@ bool mc_rl_tick(tMotorCtrl *motor, const tMcSample *sample) {
             motor_rl_abort(motor, CAL_OVERCURRENT);
             return false;
         }
-        phase_peak = fmaxf(phase_peak, current);
+        phase_peak = MATH_MAXF(phase_peak, current);
     }
     if (sample->startup_hold || !motor->pwm.enabled || tune->solve_pending)
         return true;
@@ -426,6 +432,7 @@ bool mc_rl_tick(tMotorCtrl *motor, const tMcSample *sample) {
     }
     if (tune->diagnostic) {
         tPrecisionRl *p = &tune->precision;
+        tune->diagnostic_peak = MATH_MAXF(tune->diagnostic_peak, phase_peak);
         if (p->active && !tune->hfi_noenc) {
             if (!sample->angle_timed || !sample->angle_valid || !isfinite(sample->angle)) {
                 motor_rl_abort(motor, CAL_ENCODER_SIGNAL);
@@ -485,10 +492,14 @@ bool mc_rl_tick(tMotorCtrl *motor, const tMcSample *sample) {
             float i_proj = (2.0f * motor->sensor.is[0] - motor->sensor.is[1] - motor->sensor.is[2]) / 3.0f * cs +
                            (motor->sensor.is[1] - motor->sensor.is[2]) * MATH_INSQRT3 * sn;
             float i_hold = 0.55f * p->r_current;
-            if (i_proj < i_hold && p->command < p->voltage_limit)
-                p->command = fminf(p->voltage_limit, p->command + 0.00015f);
+            // During rotation retain the independent hardware trip for transient peaks,
+            // but never advance the excitation above the requested current.
+            if (phase_peak > tune->diagnostic_limit)
+                p->command = 0.f;
+            else if (i_proj < i_hold && p->command < p->voltage_limit)
+                p->command = MATH_MINF(p->command + 0.00015f, p->voltage_limit);
             else if (i_proj > i_hold * 1.15f)
-                p->command = fmaxf(0.f, p->command - 0.00015f);
+                p->command = MATH_MAXF(p->command - 0.00015f, 0.f);
             tune->spectral.v_alpha = cs * p->command;
             tune->spectral.v_beta = sn * p->command;
             if (fabsf(delta) < 0.002f && ++p->stable_ticks >= 5000U) {
@@ -499,7 +510,6 @@ bool mc_rl_tick(tMotorCtrl *motor, const tMcSample *sample) {
         const float *i = motor->sensor.is;
         xmc_t *spectral = &tune->spectral;
         xmc_phase_t previous = spectral->phase;
-        tune->diagnostic_peak = fmaxf(tune->diagnostic_peak, phase_peak);
         if (tune->hfi_probe) {
             float ia = (2.0f * i[0] - i[1] - i[2]) / 3.0f;
             float ib = (i[1] - i[2]) * MATH_INSQRT3;
@@ -585,7 +595,7 @@ bool mc_rl_tick(tMotorCtrl *motor, const tMcSample *sample) {
                 float x = p->axis ? -.5f : 1.f;
                 float y = p->axis == 0 ? 0.f : (p->axis == 1 ? MATH_SQRT3_2 : -MATH_SQRT3_2);
                 running = rs_tick(x*ua+y*ub, i[p->axis], &p->command, false, p->voltage_limit,
-                                  fmaxf(.00015f, p->voltage_limit / 3000.f));
+                                  MATH_MAXF(p->voltage_limit / 3000.f, .00015f));
                 spectral->v_alpha = x*p->command;
                 spectral->v_beta = y*p->command;
             } else {

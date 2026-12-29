@@ -1,4 +1,5 @@
 #include "app_cmd.h"
+#include "protocol_groups.h"
 #include "stream_pair.h"
 #include "control_link.h"
 #include "gd_modulation.h"
@@ -93,15 +94,16 @@ static void _reply(const tAppCmdServices *services, ePort port, uint8_t cmd_id, 
 
 static bool _calibration_reply(const tAppCmdServices *services, ePort port,
                                uint8_t cmd_id, eCalibrationResult result) {
-    uint8_t payload[5] = {result == CAL_OK ? FB_EXECUTE : FB_FAILURE, (uint8_t)result};
+    uint8_t payload[OBS_REPLY_SIZE] = {result == CAL_OK ? FB_EXECUTE : FB_FAILURE, (uint8_t)result};
     if (cmd_id == CMD_OBS_TUNNING) {
         const tEncManager *em = services->enc;
-        payload[2] = services->motor->param.rotor_enc;
-        payload[3] = services->motor->param.motor_polepairs;
+        payload[OBS_REPLY_SL_OK] = em->cal.sl_ok;
+        payload[OBS_REPLY_ROTOR_ENC] = services->motor->param.rotor_enc;
+        payload[OBS_REPLY_CONFIGURED_POLES] = services->motor->param.motor_polepairs;
         if (result == CAL_OK || result == CAL_ENCODER_POLE_PAIRS)
-            payload[4] = em->cal.fitted_ratio;
+            payload[OBS_REPLY_FITTED_POLES] = em->cal.fitted_ratio;
     }
-    return comm_send_frame(services->comm, port, cmd_id, payload, cmd_id == CMD_OBS_TUNNING ? 5U : 2U);
+    return comm_send_frame(services->comm, port, cmd_id, payload, cmd_id == CMD_OBS_TUNNING ? OBS_REPLY_SIZE : 2U);
 }
 
 static bool _rl_reply(const tAppCmdServices *services, ePort port, uint8_t cmd_id,
@@ -462,12 +464,14 @@ static void _config_ctrl(const tAppCmdServices *services, ePort port, const uint
     const char *reason = NULL;
     const tGateDrv *gate = services->gate;
     if (gate->fault != FAULT_NONE) reason = "ENABLE=FAULT";
-    else if (services->motor->mode != MOTOR_IDLE) reason = "ENABLE=BUSY";
+    else if (services->motor->mode != MOTOR_IDLE && !control_owns(&control, port))
+        reason = "ENABLE=BUSY";
     else if (!gd_can_enable(gate))
         reason = gate->sample_ready && gate->Vbus < gate->min_voltage ? "ENABLE=UV" : "ENABLE=GATE";
     else if (cfg.mode >= MOTOR_CURRENT_MODE && !em_feedback_ready(services->enc))
         reason = "ENABLE=ENC";
-    else if (!motor_cmd_cfg(services->motor, &cfg)) {
+    else if (!(control_owns(&control, port) ? motor_reconfigure(services->motor, &cfg)
+                                           : motor_cmd_cfg(services->motor, &cfg))) {
         bool torque = cfg.mode == MOTOR_MIT_MODE ||
                       (cfg.mode == MOTOR_CURRENT_MODE && cfg.config.torque_control);
         reason = torque && !(mc_torque_constant(&services->motor->param) > 0.f) ?

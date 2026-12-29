@@ -112,3 +112,15 @@ target_link_libraries(motor_services PUBLIC motor_drive motor_interfaces)
 # 应用层：组装上面各层，提供 app_main_* 入口（不定义 main）。
 # ---------------------------------------------------------------------------
 add_subdirectory(app)
+
+# Share command and service helpers across foreground translation units.
+# Keep the TIM1 entry, ADC acquisition and gate protection outside IPO.
+if(XDR_MOTOR_LTO)
+    set_source_files_properties(app/app_cmd.c TARGET_DIRECTORY app
+        PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Release>:-flto>")
+    set_source_files_properties(services/parameters.c services/fault_log.c
+        services/comm.c services/obsdata.c abs/storage.c abs/bus_com.c
+        services/enc_manager.c services/enc_sincos_cal.c abs/enc.c abs/usb_com.c
+        utils/queue.c utils/memory_pool.c
+        PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Release>:-Oz;-flto;-ffat-lto-objects>")
+endif()

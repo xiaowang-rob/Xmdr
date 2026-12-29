@@ -136,6 +136,7 @@ commands:
       - { name: rotor_enc, type: FLD_U8, size: 1, offset: 2 }
       - { name: configured_poles, type: FLD_U8, size: 1, offset: 3 }
       - { name: fitted_poles, type: FLD_U8, size: 1, offset: 4 } # SPI 为极对数，0.3.11 起 SIN/COS 为每信号周期的电周期数，0 表示未知
+      - { name: sl_ok, type: FLD_U8, size: 1, offset: 5 } # 1 = HFI 与极性通过，0 = 未应用无感结果
   - id_name: CMD_PID_TUNNING
     id: "0xE5"
     comment: 控制器校准

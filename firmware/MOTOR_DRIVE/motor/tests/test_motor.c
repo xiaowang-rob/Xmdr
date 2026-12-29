@@ -104,7 +104,7 @@ static tParameter parameters(void) {
         PARAM_FIELDS(DEFAULT)
 #undef DEFAULT
     };
-    p.rotor_enc = ENC_SPI;
+    p.rotor_enc = ENC_MT6816;
     p.positive_dir = true;
     p.motor_ke = 0.2f;
     p.qclkp = p.dclkp = 0.1f;
@@ -307,6 +307,22 @@ static void test_sensor_coordinates(void) {
     NEAR(reverse.rotor.vel, -s.rotor.vel, 1e-6);
     NEAR(sin(reverse.rotor.theta_e), -sin(s.rotor.theta_e), 2e-6);
     p.sensorless = SENSORLESS_HFISMO;
+    sensor_init(&s, &p, 0.001f);
+    sensor_angle(&s, 0.1f);
+    assert(s.seeded); // Dual mode keeps the configured encoder active.
+    p.rotor_enc = ENC_SINCOS;
+    p.motor_ld = p.motor_lq = 2e-5f;
+    p.motor_psif = 0;
+    p.dclkp = p.qclkp = .1f;
+    tCmdCfg flux = {.mode=MOTOR_SPEED_MODE, .flux_calibration=true,
+                    .speed_current_cap=1, .acceleration_cap=20};
+    assert(cmd_config_valid(&flux,&p));
+    assert(cmd_config_valid(&(tCmdCfg){.mode=MOTOR_CURRENT_MODE},&p));
+    assert(!cmd_sl_ready(&p,false));
+    p.rotor_enc = ENC_NONE;
+    assert(!cmd_config_valid(&flux,&p));
+    assert(!cmd_config_valid(&(tCmdCfg){.mode=MOTOR_CURRENT_MODE},&p));
+    p.rotor_enc = ENC_NONE;
     sensor_init(&s, &p, 0.001f);
     sensor_angle(&s, 0.1f);
     assert(!s.seeded);
@@ -910,6 +926,64 @@ static void test_speed_caps(void) {
     motion_begin(&motion,&cfg,&p,&(tRotor){0},&timing);
     assert(c.vel.maximum==1 && c.vel.kp==p.vlkp);
     NEAR(motion.accel_step,3*c.medium_dt,1e-6);
+}
+
+static void test_hot_modes(void) {
+    tMotorCtrl m;
+    tMock h;
+    tParameter p=parameters();
+    const tCmdCfg modes[]={
+        {.mode=MOTOR_CURRENT_MODE},
+        {.mode=MOTOR_CURRENT_MODE,.config.torque_control=true},
+        {.mode=MOTOR_SPEED_MODE},
+        {.mode=MOTOR_POSITION_MODE},
+        {.mode=MOTOR_MIT_MODE,.config.mit={1,.02f}}
+    };
+    for(unsigned a=0;a<5;++a) for(unsigned b=0;b<5;++b) {
+        fixture(&m,&h,p);
+        assert(!motor_reconfigure(&m,&modes[a]));
+        run_config(&m,modes[a],(tCmdValue){.mode=modes[a].mode});
+        unsigned enables=h.enables;
+        assert(motor_cmd_set(&m,&(tCmdValue){.mode=modes[a].mode}));
+        m.ctrl.id.integral=.25f;
+        m.ctrl.iq.integral=-.25f;
+        h.blocked=true;
+        assert(!motor_reconfigure(&m,&modes[b]));
+        h.blocked=false;
+        assert(!motor_reconfigure(&m,&(tCmdCfg){.mode=MOTOR_OPENLOOP}));
+        assert(m.value_pending && m.mode==modes[a].mode);
+        if (a!=b) {
+            m.sensor.rotor.pos=1.25f;
+            m.sensor.rotor.vel=-.125f;
+            m.sensor.rotor.theta_e=.5f;
+        }
+        assert(motor_reconfigure(&m,&modes[b]));
+        assert(m.value_pending==(a==b));
+        assert(m.ctrl.id.integral==.25f && m.ctrl.iq.integral==-.25f);
+        assert(m.mode==modes[b].mode && m.ctrl.mode==m.mode && m.motion.cfg.mode==m.mode);
+        if (a!=b) {
+            assert(m.motion.ref.pos==m.sensor.rotor.pos && !m.motion.ref.iq);
+            assert(m.motion.target_pos==1.25f && m.motion.phase==.5f);
+            assert(m.motion.ref.vel==(m.mode==MOTOR_SPEED_MODE ? -.125f : 0.f));
+            assert(m.sensor.speed_mode==(m.mode==MOTOR_SPEED_MODE || m.ctrl.cascade_position));
+            assert(m.medium_slot==MC_SLOT_MOTION);
+            assert(!m.ctrl.ripple_ff && !m.ctrl.qref && !m.ctrl.boost_id);
+        }
+        if (modes[a].mode!=modes[b].mode)
+            assert(!motor_cmd_set(&m,&(tCmdValue){.mode=modes[a].mode}));
+        assert(motor_cmd_set(&m,&(tCmdValue){.mode=modes[b].mode}));
+        for(unsigned k=0;k<20;k++) {
+            motor_tick(&m);
+            assert(h.enabled && m.pwm.enabled && h.enables==enables);
+        }
+        motor_stop(&m);
+        assert(!motor_reconfigure(&m,&modes[b]) && !h.enabled);
+    }
+    fixture(&m,&h,p);
+    run_config(&m,modes[3],(tCmdValue){.mode=MOTOR_POSITION_MODE});
+    h.interrupt_at_lock=h.lock_calls+1;
+    assert(!motor_reconfigure(&m,&modes[2]));
+    assert(m.mode==MOTOR_IDLE && !m.pwm.enabled && !h.enabled);
 }
 
 static void test_ripple(void) {
@@ -1629,7 +1703,11 @@ static void run_spectral_rl(tMotorCtrl *motor, tMock *mock, float rs, float indu
                     mock->sample.angle += .06f/motor->sensor.polepairs;
             }
         }
+        xmc_phase_t before = motor->rl.spectral.phase;
         motor_tick(motor);
+        if (before == XMC_R_SETTLE && motor->rl.spectral.phase == XMC_R_MEASURE) {
+            assert(!motor->rl.solve_pending && motor->pwm.voltage.alpha > 0.0f);
+        }
         if (motor->rl.solve_pending) {
             if (!waiting)
                 frozen = motor->rl.spectral.tick;
@@ -1795,26 +1873,33 @@ static void test_precision_rl(void) {
             NEAR(p.motor_lq,18e-6f,.5e-6f);
         } else assert(p.motor_ld==p.motor_lq);
         NEAR(p.motor_ld,9e-6f,.25e-6f);
-        assert(motor_rl_start(&m,current,gate) && !m.rl.precision.active);
+        assert(motor_rl_start(&m,current,gate));
+        // Basic low-voltage RL now fits three phases without encoder alignment.
+        assert(m.rl.precision.active == (current <= 5.0f));
+        assert(m.rl.hfi_noenc == m.rl.precision.active);
         motor_rl_abort(&m,CAL_ABORTED);
     }
 }
 
 static void test_combined_rl_apply(void) {
     const tMotorRlLimits limits = {.min_voltage=12, .max_voltage=30, .max_current=5};
-    for (int failure = 0; failure <= 2; ++failure) {
+    // Also exercise the factory estimate on a lower-resistance winding.
+    for (int scenario = 0; scenario <= 3; ++scenario) {
+        const bool factory = scenario == 3;
+        const int failure = factory ? 0 : scenario;
         tMotorCtrl motor;
         tMock mock;
         tParameter p = parameters();
         p.motor_rated_current = 5;
         p.motor_ru=p.motor_rv=p.motor_rw=.09f;
         p.phase_r_enable=true;
-        p.motor_rs = .09f;
+        p.motor_rs = factory ? .5f : .09f;
         p.motor_ld = p.motor_lq = 9.4e-6f;
         fixture(&motor, &mock, p);
         mock.sample.vbus = 16;
         mock.sample.pwm_period = 4249;
-        assert(motor_rl_start(&motor, 5, limits) && motor.rl.staircase);
+        motor_tick(&motor); // Idle bus sample sets the staircase voltage limit.
+        assert(motor_rl_start(&motor, factory ? 3 : 5, limits) && motor.rl.staircase);
         tParameter before = p;
         if (failure == 1) { // No current response during the staircase.
             for (int n = 0; n < 100000 && motor.rl.state == MOTOR_RL_RUNNING; ++n) {
@@ -1832,7 +1917,10 @@ static void test_combined_rl_apply(void) {
             assert(!memcmp(&before, &p, sizeof(p)));
         } else {
             assert(motor_rl_apply(&motor, &p));
-            assert(p.phase_r_enable && !p.motor_ru && !p.motor_rv && !p.motor_rw);
+            assert(p.phase_r_enable && motor.rl.hfi_noenc && motor.rl.precision.axis == 2);
+            NEAR(p.motor_ru, .08f, .002f);
+            NEAR(p.motor_rv, .08f, .002f);
+            NEAR(p.motor_rw, .08f, .002f);
             NEAR(p.motor_rs, .08f, .001f);
             NEAR(p.motor_ld, 9e-6f, .2e-6f);
             assert(p.motor_ld == p.motor_lq && p.dclbw > 0);
@@ -1840,25 +1928,28 @@ static void test_combined_rl_apply(void) {
     }
 }
 
-static void check_rl_point(float rs, float inductance, int limit) {
-const tMotorRlLimits limits = {.min_voltage=12, .max_voltage=30, .max_current=5};
+static void check_rl_point(float rs, float inductance, float limit) {
+    const tMotorRlLimits limits = {.min_voltage=12, .max_voltage=30, .max_current=8};
     tMotorCtrl motor;
     tMock mock;
     tParameter p = parameters();
-    p.motor_rated_current = 5;
+    p.motor_rated_current = 6;
     p.motor_rs = rs;
     p.motor_ld = p.motor_lq = inductance;
     fixture(&motor, &mock, p);
     mock.sample.vbus = 16;
     mock.sample.pwm_period = 4249;
-    assert(motor_rl_diagnostic_start(&motor, limit, limits));
-    assert(motor.rl.staircase);
+    motor_tick(&motor);
+    assert(motor_rl_start(&motor, limit, limits));
+    assert(motor.rl.staircase && motor.rl.hfi_noenc);
     run_spectral_rl(&motor, &mock, p.motor_rs, p.motor_ld);
     const xmc_result_t *r = &motor.rl.spectral.res;
     const xmc_t *cal = &motor.rl.spectral;
-    printf("RL %d A %.1f mOhm %.1f uH: %.4f mOhm, %.4f/%.4f uH\n",
+    printf("RL %g A %.1f mOhm %.1f uH: %.4f mOhm, %.4f/%.4f uH\n",
            limit, rs*1e3, inductance*1e6, r->Rs*1e3, r->L0*1e6, cal->debug.l1000.l0_h*1e6);
     assert(motor.rl.state == MOTOR_RL_DONE && !mock.enabled && r->r_valid && r->l0_valid);
+    for (int phase = 0; phase < 3; ++phase)
+        NEAR(motor.rl.precision.resistance.phase[phase], rs, .002f);
     NEAR(r->Rs, p.motor_rs, 0.001f);
     NEAR(r->L0, p.motor_ld, 0.02f * inductance);
     assert(cal->have_l750 && cal->have_l1000);
@@ -1988,12 +2079,45 @@ static void test_rs_staircase(void) {
 #endif
 
 static void test_rl_current_sweep(void) {
+    check_rl_point(.5f, 150e-6f, 3);
+    check_rl_point(.09f, 150e-6f, 1.25f);
+    check_rl_point(.09f, 150e-6f, 6);
     const float resistances[] = {0.089f, 0.090f, 0.103f};
     const float inductances[] = {8.9e-6f, 9.2e-6f, 9.4e-6f};
     for (int limit = 4; limit <= 5; ++limit) {
         for (unsigned i = 0; i < 3; ++i)
             for (unsigned j = 0; j < 3; ++j)
                 check_rl_point(resistances[i], inductances[j], limit);
+    }
+}
+
+static void test_rl_voltage_limit(void) {
+    const tAb inputs[] = {{1, -2}, {3, 3}, {3, -4}, {NAN, 1}, {1, -INFINITY}, {INFINITY, NAN}};
+    const tMotorRlLimits limits = {.min_voltage = 14, .max_voltage = 34, .max_current = 12};
+    for (unsigned i = 0; i < sizeof inputs / sizeof inputs[0]; ++i) {
+        tMotorCtrl motor;
+        tMock mock;
+        fixture(&motor, &mock, parameters());
+        assert(motor_rl_diagnostic_start(&motor, 1.0f, limits));
+        for (unsigned tick = 0; tick < 3; ++tick) motor_tick(&motor);
+        // The first active tick reads the initial vector before advancing the drive.
+        assert(motor.mode == MOTOR_OPENLOOP && !motor.pwm.enabled);
+        motor.rl.diagnostic_gain = 1.0f;
+        motor.rl.spectral.v_alpha = inputs[i].alpha;
+        motor.rl.spectral.v_beta = inputs[i].beta;
+        motor_tick(&motor);
+        assert(mock.enabled);
+        tAb out = motor.pwm.voltage;
+        if (!isfinite(inputs[i].alpha) || !isfinite(inputs[i].beta)) {
+            assert(out.alpha == 0.0f && out.beta == 0.0f);
+            assert(mock.written.duty[0] == mock.written.duty[1] &&
+                   mock.written.duty[1] == mock.written.duty[2]);
+        } else {
+            float scale = fminf(1.0f, 0.2f * mock.sample.vbus / hypotf(inputs[i].alpha, inputs[i].beta));
+            NEAR(out.alpha, inputs[i].alpha * scale, 1e-6);
+            NEAR(out.beta, inputs[i].beta * scale, 1e-6);
+        }
+        motor_stop(&motor);
     }
 }
 
@@ -2104,6 +2228,8 @@ static void test_rl_applies_spectral_results(void) {
     tMotorCtrl motor;
     tMock mock;
     tParameter p = parameters();
+    p.phase_r_enable = true;
+    p.motor_ru = p.motor_rv = p.motor_rw = .09f;
     fixture(&motor, &mock, p);
     mock.sample.pwm_period = 4249;
     const tMotorRlLimits limits = {
@@ -2117,6 +2243,7 @@ static void test_rl_applies_spectral_results(void) {
     const xmc_result_t *result = &motor.rl.spectral.res;
     assert(motor_rl_apply(&motor, &p));
     assert(p.motor_rs == result->Rs && p.motor_ld == result->L0 && p.motor_lq == result->L0);
+    assert(p.phase_r_enable && !p.motor_ru && !p.motor_rv && !p.motor_rw);
     assert(motor.param.motor_rs == p.motor_rs && motor.param.dclkp == p.dclkp);
     assert(p.dclkp > 0.0f && p.dclki > 0.0f);
 
@@ -2125,7 +2252,8 @@ static void test_rl_applies_spectral_results(void) {
     assert(!motor_rl_apply(&motor, &p));
     assert(motor.param.motor_rs == p.motor_rs);
 
-    assert(motor_rl_start(&motor, 2.5f, limits));
+    // Stay below the 1.5 A staircase range to reach the pending R solve.
+    assert(motor_rl_start(&motor, 1.0f, limits) && !motor.rl.staircase);
     memset(mock.sample.current, 0, sizeof(mock.sample.current));
     for (unsigned tick = 0; tick < 50000 && !motor.rl.solve_pending; ++tick)
         motor_tick(&motor);
@@ -2411,6 +2539,30 @@ static void test_position_profile(void) {
     motion_accept(&s,&cmd,&p);
     for (int i=0; i<3000; ++i) motion_step(&s);
     assert(s.ref.pos==s.target_pos && s.ref.vel==0);
+}
+
+static void test_velocity_load_release(void) {
+    tParameter p = parameters();
+    p.motor_rated_current = 10.f;
+    p.vlki = 10.f;
+    tMotorTiming timing = mc_timing_default(.00005f);
+    for (int sign = -1; sign <= 1; sign += 2) {
+        tCtrl c;
+        ctrl_configure(&c, &p, &timing, &(tCmdCfg){.mode = MOTOR_SPEED_MODE});
+        tRef ref = {.vel = sign * 10.f};
+        tRotor rotor = {.vel = ref.vel};
+        // Ideal current tracking, Kt/J = 500 rad/s²/A, 0.5 s per phase.
+        for (int phase = 0; phase < 2; ++phase) {
+            float load = phase ? 0.f : sign * 6.f;
+            for (int k = 0; k < 1000; ++k) {
+                ctrl_velocity_step(&c, &ref, &rotor);
+                rotor.vel += 500.f * c.medium_dt * (c.qref - load);
+                if (phase) assert(sign * rotor.vel < 20.f);
+            }
+            NEAR(rotor.vel, ref.vel, .01f);
+            NEAR(c.vel.integral, load, .01f);
+        }
+    }
 }
 
 static void test_outer_limits(void) {
@@ -2798,6 +2950,14 @@ static void test_release_restart(void) {
     assert(!m.value_pending && !h.enabled && m.mode==MOTOR_IDLE);
 }
 
+static void test_sensorless_reset(void) {
+    tSensorless s = {.stage = 3, .tick = 42, .pol_delta = -0.5f, .obs_fault = 6.0f, .q_head = 1};
+    s.q[15].enc_th = 1.0f;
+    sl_reset(&s);
+    assert(!s.stage && !s.tick && !s.q_head && s.q[15].enc_th == 0.0f);
+    assert(s.pol_delta == -0.5f && s.obs_fault == 6.0f);
+}
+
 static void test_clear_bounds(void) {
     unsigned char data[sizeof(tCtrl) + 8];
     for (size_t offset = 1; offset <= 4; ++offset) {
@@ -2899,6 +3059,7 @@ int main(int argc, char **argv) {
     test_encoder_sweep_tracking();
     test_encoder_current_loop();
     test_release_restart();
+    test_sensorless_reset();
     test_clear_bounds();
     test_cancel_during_startup();
     test_repeated_release();
@@ -2910,6 +3071,7 @@ int main(int argc, char **argv) {
     test_position_enable();
     test_position_profile();
     test_outer_limits();
+    test_velocity_load_release();
     test_encoder_timing();
     test_psif_angle();
     test_encoder_velocity_step();
@@ -2932,6 +3094,7 @@ int main(int argc, char **argv) {
     test_mechanical_sweep();
     test_speed_caps();
     test_velocity_ramp();
+    test_hot_modes();
     test_ripple();
     test_speed_retarget();
     test_speed_boost();
@@ -2944,6 +3107,7 @@ int main(int argc, char **argv) {
 #ifndef XDR_SPECTRAL_RL_ONLY
     test_rl_runs_and_stops_in_motor_tick();
 #endif
+    test_rl_voltage_limit();
     test_rl_diagnostic_is_read_only();
 #if XDR_RS_BENCH
     test_rs_staircase();

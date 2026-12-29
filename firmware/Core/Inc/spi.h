@@ -40,6 +40,7 @@ void MX_SPI1_Init(void);
 
 /* USER CODE BEGIN Prototypes */
 void encoder_spi_start(void);
+void encoder_spi_stop(void);
 
 /* USER CODE END Prototypes */
 

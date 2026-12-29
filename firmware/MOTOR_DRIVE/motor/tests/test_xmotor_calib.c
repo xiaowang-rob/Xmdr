@@ -98,8 +98,34 @@ static void run_case(const char *name, float R, float L11, float L12,
     printf("  cond_proxy=%.2f  samples=%u\n", res.l_cond, (unsigned)cal.tick);
 }
 
+static void test_settle_samples(void)
+{
+    xmc_cfg_t cfg;
+    xmc_default_config(&cfg);
+    cfg.fs = 16384.0f;
+    const float times[] = {0, nextafterf(.25f, 0), .25f, nextafterf(.25f, 1),
+                           .2501f, 1024.0f, nextafterf(0x1p18f, 0), 0x1p18f, INFINITY};
+    for (unsigned i = 0; i < sizeof times / sizeof times[0]; ++i) {
+        xmc_t cal;
+        cfg.t_l_settle = times[i];
+        assert(xmc_init(&cal, &cfg) == XMC_OK);
+        xmc_start_l(&cal, .1f, 0, 0);
+        cal.n = cal.n_end;
+        xmc_poll(&cal);
+        float skip = ceilf(fmaxf(3.0f / cfg.f_l, times[i]) * cfg.fs);
+        uint32_t samples = (uint32_t)(cfg.t_l * cfg.fs + .5f);
+        if ((double)skip + samples > UINT32_MAX) {
+            assert(cal.phase == XMC_FAULT && cal.res.status == XMC_BAD_CONFIG);
+        } else {
+            assert(cal.phase == XMC_L750 && cal.n_skip == (uint32_t)skip);
+            assert(cal.n_end == samples + cal.n_skip && cal.n_half == samples / 2);
+        }
+    }
+}
+
 int main(void)
 {
+    test_settle_samples();
     /* IPMSM-like at 30 deg: L0=4m, dL=2m -> L11=5m, L12=1.732m, L22=3m */
     run_case("IPMSM 30deg", 1.0f, 5.0e-3f, 1.732e-3f, 3.0e-3f, 2.0e-3f, 6.0e-3f);
     /* SPMSM: scalar 0.12 mH */

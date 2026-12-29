@@ -56,6 +56,13 @@ target_include_directories(bsp PUBLIC
 
 target_include_directories(bsp PRIVATE "${TINYUSB_SRC}")
 
+# Minimize USB and SPI transport code without changing ADC/PWM optimization.
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(${TINYUSB_SOURCES} usb/bsp_usb.c usb/bsp_usb_vendor.c
+        enc/bsp_enc_spi.c enc/spi/enc_as5047.c enc/spi/enc_mt6816.c enc/spi/enc_mt6835.c
+        PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Release>:-Oz;-flto;-ffat-lto-objects>")
+endif()
+
 target_link_libraries(bsp PUBLIC
         stm32cubemx
         motor_interfaces

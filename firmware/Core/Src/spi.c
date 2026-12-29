@@ -24,6 +24,13 @@
 // Cube calls MX_SPI1_Init before parameters are loaded. Leave PA7 analog
 // until the stored rotor interface has been selected.
 static uint8_t encoder_spi_allowed;
+void encoder_spi_stop(void) {
+    if (encoder_spi_allowed) LL_SPI_Disable(SPI1);
+    encoder_spi_allowed = 0;
+    LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_5, LL_GPIO_MODE_ANALOG);
+    LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_6, LL_GPIO_MODE_ANALOG);
+    LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_7, LL_GPIO_MODE_ANALOG);
+}
 void encoder_spi_start(void) {
     encoder_spi_allowed = 1;
     MX_SPI1_Init();

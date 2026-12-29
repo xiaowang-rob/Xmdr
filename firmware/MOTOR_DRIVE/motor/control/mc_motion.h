@@ -13,6 +13,7 @@ typedef struct {
     float phase, phase_step, pwm_dt;
 } tMcMotion;
 
+void motion_seed_rotor(tMcMotion *motion, const tRotor *rotor);
 void motion_begin(tMcMotion *motion, const tCmdCfg *cfg, const tParameter *param,
                   const tRotor *rotor, const tMotorTiming *timing);
 void motion_accept(tMcMotion *motion, const tCmdValue *cmd, const tParameter *param);

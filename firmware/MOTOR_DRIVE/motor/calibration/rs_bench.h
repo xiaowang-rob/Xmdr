@@ -1,4 +1,6 @@
 #pragma once
+#include "core/mc_types.h"
+#include "bsp_math.h"
 
 // Single drive, 20 kHz. Both directions use fixed-compare windows.
 typedef struct {
@@ -148,6 +150,9 @@ bool rs_bench_fit(void) {
     return fit_staircase(false, .7f);
 }
 
+#if defined(__GNUC__) && !defined(__clang__) && defined(__arm__)
+__attribute__((optimize("O2")))
+#endif
 static bool rs_tick(float u, float i, float *command, bool low, float ceiling, float slew) {
     unsigned n = rs_trace.count;
     if (n >= 14 || !isfinite(u) || !isfinite(i))
@@ -159,8 +164,8 @@ static bool rs_tick(float u, float i, float *command, bool low, float ceiling, f
     // Preserve the original 3 V/s ramp for basic RL. Allow the precision
     // range to reach its first plateau within the same 200 ms window.
     if (++s->tick <= 4000) {
-        float step = fminf(slew, fmaxf(-slew, (target-i)*0.001f));
-        *command = fminf(ceiling, fmaxf(0, *command + step));
+        float step = MATH_CLAMP((target-i)*0.001f, -slew, slew);
+        *command = MATH_CLAMP(*command + step, 0.0f, ceiling);
         return true;
     }
     if (s->tick <= 4400)
@@ -175,11 +180,11 @@ static bool rs_tick(float u, float i, float *command, bool low, float ceiling, f
         return true;
     float avg = s->i / 800;
     float drift = (s->i - 2*s->first) / 400;
-    float ripple = sqrtf(fmaxf(0, s->i2 / 800 - avg*avg));
+    float ripple = sqrtf(MATH_MAXF(s->i2 / 800 - avg*avg, 0.0f));
     rs_trace.points[n] = (tRsPoint){target, s->u/800, avg, ripple, drift};
     if (!(fabsf(avg-target) <= 0.15f && fabsf(drift) <= 0.08f && ripple <= 0.15f))
         return false;
-    *s = (tRsDrive){0};
+    mc_clear(s, sizeof(*s));
     rs_trace.count = n+1;
     return n+1 < 14;
 }

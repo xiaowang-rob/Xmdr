@@ -1,8 +1,10 @@
 #include "app_main.h"
 #include "app_cmd.h"
+#include "protocol_groups.h"
 
 #include "bsp_adc.h"
 #include "bsp_enc_adc.h"
+#include "bsp_enc_spi.h"
 #include "spi.h"
 #include "bsp_pwm.h"
 #include "bsp_config.h"
@@ -242,8 +244,8 @@ static void motors_main_tick(void) {
         return;
 
     eMotorState requested = motor.mode == MOTOR_STARTING ? motor.pending_config.mode : motor.mode;
-    if (requested >= MOTOR_CURRENT_MODE && (feedback_error = em_feedback_error(&enc_manager))) {
-        bool can_failover = motor.param.sensorless == SENSORLESS_HFISMO &&
+    if (requested >= MOTOR_CURRENT_MODE && !enc_manager.cal.sl_running && (feedback_error = em_feedback_error(&enc_manager))) {
+        bool can_failover = motor.shadow_ready && motor.param.sensorless == SENSORLESS_HFISMO &&
             motor.param.rotor_enc != ENC_NONE &&
             motor.sl.stage == 3u && motor.sl.fault_code == 0u &&
             (requested == MOTOR_SPEED_MODE || requested == MOTOR_CURRENT_MODE);
@@ -419,6 +421,17 @@ bool app_store_parameters(bool restore_defaults) {
     return ok; // On success keep dispatch suspended until system reset.
 }
 
+// Only called in the foreground with PWM dispatch suspended and SPI DMA idle.
+static bool bind_encoder(tParameter *p) {
+    if (!bsp_adc_select_sincos(p->rotor_enc == ENC_SINCOS)) return false;
+    encoder_spi_stop();
+    if (em_enc_is_spi(p->rotor_enc) || p->rotor_enc == ENC_INT) encoder_spi_start();
+    sc_snapshot = sc_observation = (tScObservation){0};
+    bool ok = em_init(&enc_manager, p, &motor, &gate_drv);
+    enc_manager.settings = &param.value; // never retain a stack candidate
+    return ok;
+}
+
 eApplyResult app_main_config(uint8_t port) {
     if (!param.pending)
         return APPLY_EMPTY;
@@ -427,14 +440,21 @@ eApplyResult app_main_config(uint8_t port) {
         return APPLY_BUSY;
 
     const tParameter *old = &motor.param;
-    bool bandwidth = candidate.clbw_coef != old->clbw_coef ||
-        candidate.dclbw != old->dclbw || candidate.qclbw != old->qclbw;
-    bool plant = candidate.motor_rs != old->motor_rs ||
-        candidate.motor_ld != old->motor_ld || candidate.motor_lq != old->motor_lq;
-    bool coordinates = candidate.rotor_enc != old->rotor_enc ||
-        candidate.motor_polepairs != old->motor_polepairs || candidate.theta_offset != old->theta_offset ||
-        candidate.positive_dir != old->positive_dir || candidate.sensorless != old->sensorless ||
-        candidate.sincos_ratio != old->sincos_ratio;
+    // Metadata has no control consumers. Preserve the PLL, maps and gate state.
+    if (!memcmp(&candidate, old, offsetof(tParameter, profile_0))) {
+        if (motor.mode != MOTOR_IDLE || motor.pwm.enabled || gate_drv.enable) return APPLY_BUSY;
+        param.value = candidate;
+        motor.param.profile_0 = candidate.profile_0;
+        motor.param.profile_1 = candidate.profile_1;
+        motor.param.profile_2 = candidate.profile_2;
+        return APPLY_OK;
+    }
+    bool rebind = PARAM_ENCODER_CHANGED(&candidate, old);
+    if (rebind || PARAM_PROBE_CHANGED(&candidate, old) || candidate.motor_polepairs != old->motor_polepairs)
+        candidate.sl_verified = 0;
+    bool bandwidth = PARAM_BANDWIDTH_CHANGED(&candidate, old);
+    bool plant = PARAM_PLANT_CHANGED(&candidate, old);
+    bool coordinates = rebind || PARAM_COORDINATES_CHANGED(&candidate, old);
     if (!mc_ripple_valid(&candidate) || (candidate.ripple_order1 && (plant || coordinates)))
         return APPLY_RIPPLE;
 
@@ -451,12 +471,28 @@ eApplyResult app_main_config(uint8_t port) {
     if (!pause_idle_control())
         return APPLY_BUSY;
 
+    if (rebind) {
+        uint32_t start = bsp_time_us();
+        while (bsp_enc_spi_is_busy()) {
+            if (bsp_elapsed_us(bsp_time_us(), start) > 500U) {
+                resume_idle_control();
+                return APPLY_BUSY;
+            }
+        }
+        if (param.recovery_required || !bind_encoder(&candidate)) {
+            if (!param.recovery_required && !bind_encoder(&param.value)) gate_drv.ready = false;
+            resume_idle_control();
+            return APPLY_ENCODER;
+        }
+    } else if (coordinates || PARAM_ELLIPSE_CHANGED(&candidate, old)) {
+        em_apply_calibration(&enc_manager, &candidate);
+    }
+    bool limits = PARAM_PROTECTION_CHANGED(&candidate, old);
     motor_apply_idle_config(&motor, &candidate);
-    if ((candidate.rotor_enc == ENC_SINCOS) != bsp_adc_sincos_active())
-        gate_drv.ready = false; // Hardware ownership changes only on reboot.
-    em_apply_calibration(&enc_manager, &candidate);
+    // A CAN ID or bitrate change takes effect at restart, after the current ACK.
+    comm.can_mode = candidate.can_mode;
     param.value = candidate;
-    gd_configure(&gate_drv, &param.value);
+    if (limits) gd_configure(&gate_drv, &param.value);
     resume_idle_control();
     return APPLY_OK;
 }

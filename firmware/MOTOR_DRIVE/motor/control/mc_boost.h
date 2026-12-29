@@ -20,7 +20,7 @@ static inline float boost_step_dt(float previous,float requested,tBoostInput in,
     float limit=fminf(room,.1f*in.imax);
     // Derate over the final 10 C and from 75 to 90 percent voltage use.
     float thermal=(in.trip_temperature-in.temperature)*.1f;
-    float voltage=(.90f-hypotf(in.vd,in.vq)/in.vmax)/.15f;
+    float voltage=(.90f-sqrtf(in.vd*in.vd+in.vq*in.vq)/in.vmax)/.15f;
     float target=fminf(limit,requested)*fmaxf(0,fminf(1,fminf(thermal,voltage)));
     // 5 A/s on ordinary transitions. Hard limits override the ramp.
     float step=5.f*dt;

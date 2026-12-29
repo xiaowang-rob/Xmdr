@@ -11,7 +11,11 @@ static volatile uint32_t sc_trigger_cycles, sc_pair;
 #define SC_GUARD 256U
 
 bool bsp_adc_select_sincos(bool enable) {
-    if (LL_ADC_IsEnabled(ADC1) || LL_ADC_IsEnabled(ADC2)) return false;
+    // Caller suspends PWM dispatch before changing ownership. The injected
+    // ranks are preconfigured at boot. Never restart regular current sampling.
+    if (ADC2->CR & ADC_CR_JADSTART) return false;
+    if (LL_ADC_IsEnabled(ADC2)) LL_ADC_ClearFlag_JEOS(ADC2);
+    sc_ready = false;
     if (enable && XDR_CURRENT_OSR != 16) return false;
     sc_enabled = enable;
     return true;
@@ -208,7 +212,7 @@ static bool current_open(tMcuAdcDev *dev) {
     current_config(ADC2);
     LL_ADC_SetChannelSamplingTime(ADC2, LL_ADC_CHANNEL_1, LL_ADC_SAMPLINGTIME_2CYCLES_5);
     LL_ADC_SetChannelSamplingTime(ADC2, LL_ADC_CHANNEL_2, LL_ADC_SAMPLINGTIME_2CYCLES_5);
-    if (sc_enabled) {
+    if (XDR_CURRENT_OSR == 16) {
         // OVSR/OVSS belong to regular current only. Average injected ranks in software.
         LL_ADC_SetChannelSamplingTime(ADC2, LL_ADC_CHANNEL_3, LL_ADC_SAMPLINGTIME_24CYCLES_5);
         LL_ADC_SetChannelSamplingTime(ADC2, LL_ADC_CHANNEL_4, LL_ADC_SAMPLINGTIME_24CYCLES_5);

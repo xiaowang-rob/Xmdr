@@ -81,6 +81,16 @@ static void test_storage(void) {
     assert(!storage_read(&storage, out, sizeof(out)));
 }
 
+// Before schema 14, enc_chip and three padding bytes preceded vlkp.
+#define OLD_OFFSET(field) (offsetof(tParameter, field) + 4U)
+static void old_prefix(uint8_t *dst, const tParameter *p, size_t len) {
+    const size_t chip = offsetof(tParameter, vlkp);
+    assert(len >= OLD_OFFSET(vlkp) && len <= OLD_OFFSET(sl_hfi_volt));
+    memcpy(dst, p, chip);
+    memset(dst + chip, 0, 4); // SPI chip 0 was MT6816.
+    memcpy(dst + OLD_OFFSET(vlkp), (const uint8_t *)p + chip, len - OLD_OFFSET(vlkp));
+}
+
 static void test_legacy_current_gains(bool s5) {
     tParamService param;
     memset(flash, 0xFF, sizeof(flash));
@@ -93,12 +103,12 @@ static void test_legacy_current_gains(bool s5) {
     old.can_id = 712;
     old.current_feedforward = CURRENT_FF_L;
     uint8_t record[sizeof(tParameter)+8] = {0};
-    size_t prefix = offsetof(tParameter, can_rate);
-    size_t size = s5 ? offsetof(tParameter, motor_max_current) : offsetof(tParameter, current_feedforward);
+    size_t prefix = OLD_OFFSET(can_rate);
+    size_t size = s5 ? OLD_OFFSET(motor_max_current) : OLD_OFFSET(current_feedforward);
     float margin = 0.25f;
-    memcpy(record,&old,prefix);
+    old_prefix(record, &old, prefix);
     memcpy(record+prefix,&margin,sizeof(margin));
-    memcpy(record+prefix+8,(const uint8_t *)&old+prefix,size-prefix);
+    memcpy(record+prefix+8, (const uint8_t *)&old + offsetof(tParameter, can_rate), size-prefix);
     struct { uint32_t reserved[2]; uint16_t size; uint32_t crc; } hdr = {
         .size = size + 8
     };
@@ -327,6 +337,7 @@ static void test_field_offsets(void) {
     assert(n==sizeof(a.value.name));                                          \
     a.pending=false;                                                          \
     memset(buf,1,sizeof buf);                                                 \
+    if (id==PARAM_SL_VERIFIED) { assert(!param_set(&a,1,id,buf)); break; } \
     param_set(&a,1,id,buf);                                                   \
     assert(!memcmp(&a.staged.name,buf,n));                                     \
     memset(buf,0,sizeof buf);                                                 \
@@ -378,8 +389,8 @@ static void test_sc_migration(unsigned schema) {
     p.value.motor_max_current = 4.5f;
     if (schema == 7) p.value.sincos_cross = 0.05f;
     uint32_t tag[] = {schema, 0x58445230U+schema};
-    const unsigned prefix = schema == 7 ? offsetof(tParameter,sincos_ratio) : offsetof(tParameter,sincos_cross);
-    memcpy(flash+16,&p.value,prefix);
+    const unsigned prefix = schema == 7 ? OLD_OFFSET(sincos_ratio) : OLD_OFFSET(sincos_cross);
+    old_prefix(flash+16, &p.value, prefix);
     memcpy(flash+16+prefix,tag,sizeof tag);
     uint32_t header[] = {37,~37U,prefix+sizeof tag,crc32(flash+16,prefix+sizeof tag)};
     memcpy(flash,header,sizeof header);
@@ -416,12 +427,15 @@ static void test_weakening_storage(void) {
     p.value.vsched_ratio=.75f;
     p.value.boost_enable=true;
     p.value.boost_ratio=.07f;
+    p.value.sl_verified=1;
+    p.value.profile_0=0x3035334d; p.value.profile_1=0x412d38; p.value.profile_2=0xFFFFFFFFu;
     p.value.motor_ru=.101f;
     p.value.motor_rv=.099f;
     p.value.motor_rw=.100f;
     p.value.phase_r_enable=true;
     p.value.fw_enable=true;
     assert(param_save(&p) && param_init(&p) && p.value.fw_enable);
+    assert(p.value.sl_verified && p.value.profile_0==0x3035334d && p.value.profile_1==0x412d38 && p.value.profile_2==0xFFFFFFFFu);
     // Old images stored padding here. Even a nonzero byte must import as off.
     assert(p.value.phase_r_enable && p.value.motor_ru==.101f &&
            p.value.motor_rv==.099f && p.value.motor_rw==.100f);
@@ -431,7 +445,29 @@ static void test_weakening_storage(void) {
     assert(p.value.ripple_enable && p.value.ripple_order1==24 && p.value.ripple_cos1==56 &&
            p.value.ripple_sin1==-184 && p.value.ripple_order2==28 && p.value.ripple_cos2==3 &&
            p.value.ripple_sin2==-5);
-    unsigned n12=offsetof(tParameter,vsched_enable)+4;
+    // S14 ends before the profile. Neither schema marker may leak into the name.
+    const unsigned n14 = offsetof(tParameter,sl_verified);
+    uint32_t s14[]={14,0x5844523eU};
+    memcpy(flash+16+n14,s14,sizeof s14);
+    uint16_t size14=n14+sizeof s14;
+    memcpy(flash+8,&size14,sizeof size14);
+    uint32_t crc14=crc32(flash+16,size14);
+    memcpy(flash+12,&crc14,sizeof crc14);
+    assert(param_init(&p) && !p.recovery_required && p.value.ripple_sin2==-5);
+    assert(!p.value.sl_verified && !p.value.profile_0 && !p.value.profile_1 && !p.value.profile_2);
+    // The last split-chip schema had the ripple map but no sensorless gains.
+    unsigned n13=OLD_OFFSET(sl_hfi_volt);
+    old_prefix(flash+16, &p.value, n13);
+    flash[16+offsetof(tParameter,vlkp)]=2; // AS5047
+    uint32_t s13[]={13,0x5844523dU};
+    memcpy(flash+16+n13,s13,sizeof s13);
+    uint16_t size13=n13+sizeof s13;
+    memcpy(flash+8,&size13,sizeof size13);
+    uint32_t crc13=crc32(flash+16,size13);
+    memcpy(flash+12,&crc13,sizeof crc13);
+    assert(param_init(&p) && p.value.rotor_enc==ENC_AS5047 && p.value.ripple_enable);
+    assert(p.value.ripple_sin2==-5 && p.value.sl_hfi_volt==.8f);
+    unsigned n12=OLD_OFFSET(vsched_enable)+4;
     uint16_t size12=n12+8;
     uint32_t s12[]={12,0x5844523cU};
     memset(flash+16+n12-3,0xaa,3);
@@ -441,7 +477,7 @@ static void test_weakening_storage(void) {
     memcpy(flash+12,&crc12,sizeof crc12);
     assert(param_init(&p) && p.value.vsched_enable && p.value.vsched_ratio==.75f);
     assert(!p.value.ripple_enable && !p.value.ripple_order1 && !p.value.ripple_cos1);
-    unsigned n11=offsetof(tParameter,vsched_start);
+    unsigned n11=OLD_OFFSET(vsched_start);
     uint16_t size11=n11+8;
     uint32_t s11[]={11,0x5844523bU};
     memcpy(flash+8,&size11,sizeof size11);
@@ -450,7 +486,7 @@ static void test_weakening_storage(void) {
     memcpy(flash+12,&crc11,sizeof crc11);
     assert(param_init(&p) && p.value.boost_enable && p.value.boost_ratio==.07f);
     assert(!p.value.vsched_enable && p.value.vsched_start==5 && p.value.vsched_end==10);
-    unsigned n10=offsetof(tParameter,boost_ratio);
+    unsigned n10=OLD_OFFSET(boost_ratio);
     uint16_t size10=n10+8;
     uint32_t s10[]={10,0x5844523aU};
     memcpy(flash+8,&size10,sizeof size10);
@@ -460,7 +496,7 @@ static void test_weakening_storage(void) {
     assert(param_init(&p) && p.value.phase_r_enable && p.value.motor_rw==.1f);
     assert(!p.value.boost_enable && p.value.boost_ratio==.1f &&
            p.value.boost_full_speed==10 && p.value.boost_exit_speed==30);
-    unsigned n=offsetof(tParameter,motor_ru);
+    unsigned n=OLD_OFFSET(motor_ru);
     uint16_t old_size=n+8;
     memcpy(flash+8,&old_size,sizeof old_size);
     uint32_t s9[]={9,0x58445239U};
@@ -471,7 +507,7 @@ static void test_weakening_storage(void) {
     assert(!p.value.motor_ru && !p.value.motor_rv && !p.value.motor_rw);
     uint32_t legacy[] = {8,0x58445230U+8};
     memcpy(flash+16+n,legacy,sizeof legacy);
-    flash[16+offsetof(tParameter,fw_enable)]=0xff;
+    flash[16+OLD_OFFSET(fw_enable)]=0xff;
     uint32_t crc=crc32(flash+16,n+sizeof legacy);
     memcpy(flash+12,&crc,sizeof crc);
     assert(param_init(&p) && !p.recovery_required && !p.value.fw_enable);

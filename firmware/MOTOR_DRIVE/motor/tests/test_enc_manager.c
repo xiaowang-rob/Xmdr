@@ -54,7 +54,7 @@ static void test_fixed_pole_residual(void) {
 static void test_commutation(tParameter settings) {
     settings.motor_polepairs = 14;
     settings.positive_dir = true;
-    settings.rotor_enc = ENC_SPI;
+    settings.rotor_enc = ENC_MT6816;
     settings.sensorless = SENSORLESS_NONE;
     tMotorCtrl m = {.param=settings, .mode=MOTOR_IDLE};
     tGateDrv gate = {0};
@@ -277,9 +277,10 @@ static void test_sc_observation(void) {
 }
 
 static void test_sc_tracking(void) {
+    for (int sl=0;sl<=1;++sl)
     for (int ratio=1;ratio<=3;ratio+=2)
     for (int sign=-1;sign<=1;sign+=2) {
-        tParameter p={.rotor_enc=ENC_SINCOS,.motor_polepairs=3,.sincos_ratio=ratio,.positive_dir=sign>0,
+        tParameter p={.sensorless=sl,.rotor_enc=ENC_SINCOS,.motor_polepairs=3,.sincos_ratio=ratio,.positive_dir=sign>0,
             .theta_offset=.31f,.sin_amp=600*3.3f/4095,.cos_amp=700*3.3f/4095,
             .sin_offset=1300*3.3f/4095,.cos_offset=1400*3.3f/4095};
         tMotorCtrl m={.param=p};
@@ -425,6 +426,11 @@ static void test_sc_command(int poles, int ratio, int noise) {
     m.param.dclkp = .3f;
     assert(em_cal_start(&em,2)==CAL_NOT_READY);
     m.param.qclkp = .2f;
+    if (noise) {
+        m.param.motor_ld = m.param.motor_lq = .00002f;
+        m.param.motor_rs = .1f;
+        m.param.sensorless = p.sensorless = noise == 3 ? SENSORLESS_HFISMO : SENSORLESS_NONE;
+    }
     assert(em_cal_start(&em,2)==CAL_OK);
     assert(m.enc_current.target == 2.f && m.ctrl.iref.d == 0.f);
     assert(fabsf(m.enc_current.ramp_step - .001f) < 1e-7f);
@@ -443,10 +449,31 @@ static void test_sc_command(int poles, int ratio, int noise) {
         m.sensor.i_dq.d=m.enc_current.target;
     }
     eCalibrationResult result;
+    if (noise) {
+        assert(!em_cal_finished(&em,&result) && em.cal.sl_running);
+        for (int i=0;i<4000;i++) em_cal_tick(&em);
+        assert(m.mode==MOTOR_STARTING && m.sl.cal_force && m.pending_config.sl_probe);
+        assert(em_cal_start(&em,1)==CAL_BUSY && em.cal.sl_running);
+        for (int i=0;i<3 && em.cal.active;i++) {
+            m.mode=MOTOR_CURRENT_MODE;
+            m.sl.stage=3; m.sl.tick=301; m.sl.hfi_good=20;
+            m.sl.pol_delta=noise==1 ? .15f : .01f;
+            if (noise==3) m.sl.tick=321;
+            em_sincos_sample(&em,0,0,now);
+            em_cal_tick(&em);
+        }
+        assert(em.cal.sl_ok==(noise==1) && !m.sl.cal_force);
+        assert(!m.param.sl_verified); // only publish after apply
+    }
     assert(em_cal_finished(&em,&result) && result==CAL_OK);
     assert(m.mode==MOTOR_IDLE && !m.pwm.enabled && em_cal_apply(&em));
     assert(!m.enc_current.target && !m.ctrl.iref.d);
     assert(p.sincos_ratio==ratio);
+    if (noise) {
+        assert(p.sl_verified == (noise==1) && m.param.sl_verified == p.sl_verified);
+        assert(p.sl_hfi_volt == (noise==1 ? .5f : 0.f));
+        assert(m.param.sensorless == p.sensorless);
+    }
     assert(em_sc_tracking(&em));
     assert(m.param.sincos_fl==p.sincos_fl);
     printf("sc poles=%d ratio=%d jitter=%d weight=%.4f\n",poles,ratio,noise,p.sincos_fl);
@@ -498,8 +525,7 @@ int main(void) {
     assert(mc_config_valid(&defaults, &timing) && em_config_valid(&defaults));
     test_commutation(defaults);
     test_fixed_pole_residual();
-    defaults.rotor_enc = ENC_INT;
-    defaults.enc_chip = ENC_AS5047;
+    defaults.rotor_enc = UINT8_MAX;
     assert(!em_config_valid(&defaults));
     defaults.rotor_enc = ENC_NONE;
     assert(em_config_valid(&defaults));
@@ -508,9 +534,9 @@ int main(void) {
     tMotorCtrl motor = {0};
     tEncManager em;
     motor.sensor.encoder_enabled = true;
-    for (unsigned i = 0; i < 4; ++i) {
-        motor.param = (tParameter){.rotor_enc=i==3 ? ENC_INT : ENC_SPI,
-            .enc_chip=i%3, .positive_dir=false, .theta_offset=0.2f};
+    const uint8_t encoders[] = {ENC_MT6816, ENC_MT6835, ENC_AS5047, ENC_INT};
+    for (unsigned i = 0; i < sizeof encoders / sizeof encoders[0]; ++i) {
+        motor.param = (tParameter){.rotor_enc=encoders[i], .positive_dir=false, .theta_offset=0.2f};
         assert(em_init(&em, &motor.param, &motor, NULL));
         assert(em.enc.handle == handles+i && !em_feedback_ready(&em));
         now = 999990;

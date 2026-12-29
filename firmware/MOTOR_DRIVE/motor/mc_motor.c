@@ -307,11 +307,67 @@ bool motor_config(tMotorCtrl *m, const tParameter *p) {
     return accepted;
 }
 
+// Avoid the byte loop in newlib-nano memcpy while TIM1 is masked.
+#if defined(__GNUC__) && !defined(__clang__) && defined(__arm__)
+__attribute__((optimize("no-tree-loop-distribute-patterns")))
+#endif
+static void copy_words(void *dst, const void *src, size_t size) {
+    _Static_assert(sizeof(tCtrl)%4 == 0 && sizeof(tMcMotion)%4 == 0, "whole words");
+    size_t i=0;
+    for (; i+16<=size; i+=16)
+        memcpy((unsigned char *)dst+i, (const unsigned char *)src+i, 16);
+    for (; i<size; i+=4)
+        memcpy((unsigned char *)dst+i, (const unsigned char *)src+i, 4);
+}
+
+// Foreground only. Keep the running current loop and encoder state intact.
+bool motor_reconfigure(tMotorCtrl *m, const tCmdCfg *cfg) {
+    eMotorState old=m->mode;
+    if (!mc_mode_is_active(old) || !mc_mode_is_active(cfg->mode) ||
+        m->sweep.active || m->rl.state==MOTOR_RL_RUNNING ||
+        m->motion.cfg.calibration_speed || m->motion.cfg.flux_calibration ||
+        m->sl.cal_force || cfg->sl_probe || cfg->flux_calibration || cfg->calibration_speed ||
+        !cmd_config_valid(cfg,&m->param)) return false;
+
+    // Identical enables are keep-alives. Current and torque share a mode ID.
+    const tCmdCfg *prev=&m->motion.cfg;
+    bool same=old==cfg->mode &&
+        (old!=MOTOR_CURRENT_MODE || prev->config.torque_control==cfg->config.torque_control) &&
+        (old!=MOTOR_OPENLOOP || prev->config.openloop_speed_control==cfg->config.openloop_speed_control) &&
+        (old!=MOTOR_MIT_MODE || (prev->config.mit.kp==cfg->config.mit.kp &&
+                                 prev->config.mit.kd==cfg->config.mit.kd));
+    tCtrl next;
+    tMcMotion next_motion;
+    if (!same) {
+        // The open-loop voltage frame has no guaranteed rotor alignment.
+        if (old==MOTOR_OPENLOOP || cfg->mode==MOTOR_OPENLOOP) return false;
+        ctrl_configure(&next,&m->param,&m->timing,cfg);
+        motion_begin(&next_motion,cfg,&m->param,&(tRotor){0},&m->timing);
+    }
+    uint32_t token=bsp_critical_enter();
+    bool ok=m->mode==old && m->pwm.enabled && m->port.can_enable();
+    if (ok && !same) {
+        // Take rotor feedback and PI state from the same TIM1 tick.
+        motion_seed_rotor(&next_motion,&m->sensor.rotor);
+        next.id.integral=m->ctrl.id.integral;
+        next.iq.integral=m->ctrl.iq.integral;
+        copy_words(&m->motion,&next_motion,sizeof next_motion);
+        copy_words(&m->ctrl,&next,sizeof next);
+        m->value_pending=false;
+        m->sensor.speed_mode=cfg->mode==MOTOR_SPEED_MODE || next.cascade_position;
+        m->medium_slot=MC_SLOT_MOTION;
+        m->mode=cfg->mode;
+    }
+    bsp_critical_exit(token);
+    return ok;
+}
+
 bool motor_cmd_cfg(tMotorCtrl *m, const tCmdCfg *cfg) {
     uint32_t token = bsp_critical_enter();
     bool accepted = m->mode == MOTOR_IDLE && m->port.can_enable() && cmd_config_valid(cfg, &m->param);
     if (accepted) {
         m->sweep.map_blocks=0;
+        m->shadow_ready = m->param.sl_verified == 1u && !cfg->flux_calibration && cmd_sl_ready(&m->param, false);
         m->pending_config = *cfg;
         m->value_pending = false;
         m->medium_slot = MC_SLOT_MOTION;
@@ -591,10 +647,10 @@ void motor_tick(tMotorCtrl *m) {
 
     bool active = mc_mode_is_active(mode);
     bool sl_dual = m->param.sensorless == SENSORLESS_HFISMO && m->param.rotor_enc != ENC_NONE && !m->sl.cal_force;
-    bool sl_pure = m->param.sensorless == SENSORLESS_HFISMO && (m->param.rotor_enc == ENC_NONE || m->sl.cal_force);
+    bool sl_pure = m->sl.cal_force || (m->param.sensorless == SENSORLESS_HFISMO && m->param.rotor_enc == ENC_NONE);
     bool sl_active = active && !sample.startup_hold &&
-        m->param.sensorless == SENSORLESS_HFISMO &&
-        (sl_dual ? (mode >= MOTOR_CURRENT_MODE) : (mode == MOTOR_SPEED_MODE || mode == MOTOR_CURRENT_MODE));
+        (sl_dual || sl_pure) &&
+        (sl_dual ? (m->shadow_ready && mode >= MOTOR_CURRENT_MODE) : (mode == MOTOR_SPEED_MODE || mode == MOTOR_CURRENT_MODE));
     /* Zero-tick dual-mode encoder guard: catch unplug/glitch BEFORE sensor_feedback() can corrupt theta_e. */
     if (sl_dual && sl_active && !m->sl.failover && m->sl.stage == 3u && m->sl.fault_code == 0u &&
         (mode == MOTOR_SPEED_MODE || mode == MOTOR_CURRENT_MODE)) {
@@ -701,11 +757,16 @@ void motor_tick(tMotorCtrl *m) {
             ua *= m->rl.diagnostic_gain;
             ub *= m->rl.diagnostic_gain;
             // αβ 指令限幅在 0.2 Vbus 内，保留调制和过流余量。
-            // L1 bounds the vector norm. Keep the original limiter at the
-            // boundary and for non-finite inputs; avoid hypotf well below it.
-            const float scale = fabsf(ua) + fabsf(ub) < 0.19f * m->vbus ? 1.0f :
-                m->vbus / fmaxf(m->vbus, 5.0f * hypotf(ua, ub));
-            voltage = (tAb){ua * scale, ub * scale};
+            // L1 bounds the norm. Only the slow path can see NaN or infinity.
+            if (fabsf(ua) + fabsf(ub) < 0.19f * m->vbus) {
+                voltage = (tAb){ua, ub};
+            } else if (!isfinite(ua) || !isfinite(ub)) {
+                voltage = (tAb){0};
+            } else {
+                const float norm = MATH_SQRTF(ua * ua + ub * ub);
+                const float scale = m->vbus / MATH_MAXF(m->vbus, 5.0f * norm);
+                voltage = (tAb){ua * scale, ub * scale};
+            }
         } else {
             const float base = sample.voltage_base;
             if (mode != MOTOR_OPENLOOP || m->enc_current.target > 0.0f) {
@@ -726,7 +787,7 @@ void motor_tick(tMotorCtrl *m) {
             }
             voltage = mc_inv_park(m->ctrl.voltage, m->sensor.sin, m->sensor.cos);
             if (sl_active) {
-                if (sl_hold_zero) {
+                if (sl_hold_zero || m->motion.cfg.sl_probe) {
                     voltage = (tAb){0.0f, 0.0f};
                     m->ctrl.id.integral = 0.0f;
                     m->ctrl.iq.integral = 0.0f;

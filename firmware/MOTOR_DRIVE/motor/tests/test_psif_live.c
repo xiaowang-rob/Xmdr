@@ -104,7 +104,7 @@ static void rotating_pwm(tPsifSample *s, float angle, float uq) {
 static void test_generic_motor(void) {
     const unsigned poles[] = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,28};
     for (unsigned i=0;i<sizeof poles/sizeof poles[0];++i) {
-        tParameter p={.motor_polepairs=poles[i],.rotor_enc=i%2 ? ENC_SINCOS : ENC_SPI,
+        tParameter p={.motor_polepairs=poles[i],.rotor_enc=i%2 ? ENC_SINCOS : ENC_MT6816,
             .motor_rated_current=.75f,.velocity_limit=500,.motor_rs=.077f,
             .motor_ld=.003f,.motor_lq=.0032f,.dclkp=1,.dclki=1,.qclkp=1,.qclki=1};
         assert(psif_motor_valid(&p,true));
@@ -281,7 +281,9 @@ int main(int argc, char **argv) {
     psif_live_init(&c,&cfg);
     s=frame(0,0,0);
     psif_live_update(&c,&s,true,0);
-    s=frame(1,-21,0);
+    s=frame(1,-50,0);
+    assert(psif_live_update(&c,&s,true,0)==PSIF_LIVE_RUNNING);
+    s=frame(2,-51,0);
     assert(psif_live_update(&c,&s,true,0)==PSIF_LIVE_PROTECTION);
     cfg.stage_timeout_ms=1000;
     psif_live_init(&c,&cfg);

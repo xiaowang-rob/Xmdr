@@ -197,7 +197,13 @@ void ctrl_velocity_step(tCtrl *c, const tRef *ref, const tRotor *rotor) {
         c->vel.maximum = c->q_limit;
         c->vel.integral = MATH_CLAMP(c->vel.integral, -c->q_limit, c->q_limit);
     }
-    bool hold = c->saturated && c->voltage.q * (c->vref - rotor->vel) > 0;
+    float error = c->vref - rotor->vel;
+    bool hold = c->saturated && c->voltage.q * error > 0;
+    // After unloading, shed stored drive current faster outside a 2 rad/s
+    // overspeed band. Never accelerate unwinding past zero into braking.
+    if (c->mode == MOTOR_SPEED_MODE && !c->flux_speed.active &&
+        fabsf(error) > 2.f && error * c->vref < 0.f && error * c->vel.integral < 0.f)
+        c->vel.integral *= .875f;
     c->qref = pi_with_feedforward(&c->vel, c->vref, rotor->vel, hold, c->ripple_ff);
 }
 

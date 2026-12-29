@@ -1,5 +1,9 @@
 struct_name: tObsData
 enum_name: eObsData
+# Additional board timing, ADC and transport diagnostics stay available via CLI.
+scope_groups:
+  basic: [current_fb, current_ref, velocity, velocity_ref, position, position_ref, duty, vbus]
+  diagnostic: [current_u, current_v, current_w, current_d, current_q, current_d_ref, current_q_ref, theta_elec, theta_mech, motor_state, fault, driver_temp, voltage_d, voltage_q, voltage_use, current_saturated, limit_flags, enc_error, sin_raw, cos_raw, sin_norm, cos_norm, sincos_angle, sl_theta_hfi, sl_theta_smo, sl_omega, sl_alpha, sl_stage, sl_fault, sl_pol_delta]
 fields:
   - {
       field: current_u,

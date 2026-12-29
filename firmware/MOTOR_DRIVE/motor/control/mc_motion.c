@@ -9,25 +9,29 @@ static float position_limit(float x, const tParameter *p) {
     return x;
 }
 
+void motion_seed_rotor(tMcMotion *s, const tRotor *r) {
+    float initial = MATH_CLAMP(r->vel, -s->speed_limit, s->speed_limit);
+    s->ref.pos = s->target_pos = r->pos;
+    s->ref.vel = s->cfg.mode == MOTOR_SPEED_MODE ? initial : 0.0f;
+    s->target_speed = initial;
+    s->phase = r->theta_e;
+}
+
 void motion_begin(tMcMotion *s, const tCmdCfg *cfg, const tParameter *p,
                   const tRotor *r, const tMotorTiming *timing) {
     float dt = timing->dt * timing->medium_div;
     bool sweep = cfg->mode == MOTOR_SPEED_MODE && cfg->calibration_speed > 0.f;
     float limit = sweep ? cfg->calibration_speed : p->velocity_limit;
-    float initial = MATH_CLAMP(r->vel, -limit, limit);
     tCmdCfg config = *cfg;
     mc_clear(s, sizeof *s);
     s->cfg = config;
-    s->ref.pos = s->target_pos = r->pos;
-    s->ref.vel = config.mode == MOTOR_SPEED_MODE ? initial : 0.0f;
-    s->target_speed = initial;
     s->dt = dt;
     s->inv_dt = 1.0f / dt;
     s->speed_limit = limit;
     s->accel_step = p->acceleration_limit * dt;
     s->decel_step = p->deceleration_limit * dt;
     s->pwm_dt = timing->dt;
-    s->phase = r->theta_e;
+    motion_seed_rotor(s, r);
     if (sweep)
         s->accel_step = s->decel_step = cfg->acceleration_cap * dt;
     else if (cfg->mode == MOTOR_SPEED_MODE && cfg->acceleration_cap > 0.f &&

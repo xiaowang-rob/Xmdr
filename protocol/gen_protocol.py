@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """从 protocol/*.yaml 生成命令枚举、参数/观测元数据和设备常量。
 
-payload 描述仅供查阅，不参与生成或校验。
+观测器校准回包按 YAML 生成偏移和长度，其余 payload 描述仅供查阅。
 固件 payload 宏手工维护于 firmware/MOTOR_DRIVE/app/payload.h，
 上位机编解码手工维护于 software/app/services/payload_codec.py。
 使用 --check 检查生成文件是否与 YAML 元数据一致。
@@ -116,6 +116,10 @@ def _render_init(types, params, obs, doc):
         "        return f'ProtocolField({self.id_name})'",
         "",
     ])
+    tips = {field["id_name"]: field["tooltip"] for field in params["fields"] if field.get("tooltip")}
+    lines.append("PARAM_TOOLTIPS = {")
+    lines.extend(f"    Pidx.{key}: {tip!r}," for key, tip in tips.items())
+    lines.extend(["}", ""])
     for variable, fields, index in (("PARAMETERS", params["fields"], "Pidx"), ("OBSDATA", obs["fields"], "Didx")):
         lines.append(f"{variable} = {{")
         for position, field in _numbered(fields, 1):
@@ -256,6 +260,52 @@ def _write(path, content, check):
     print(f"[OK] {path}")
 
 
+def render_groups(params, obs, commands):
+    header, py = [], [NOTE]
+    for doc, key, prefix in ((params, "apply_groups", "PARAM"), (obs, "scope_groups", "SCOPE")):
+        fields = {field["field"]: field for field in doc["fields"]}
+        used = set()
+        for group, names in doc[key].items():
+            if not names or len(names) != len(set(names)) or used.intersection(names):
+                raise ValueError(f"Invalid or duplicate field in {group}")
+            used.update(names)
+            ids = [fields[n]["id_name"] for n in names]
+            enum = "Pidx" if prefix == "PARAM" else "Didx"
+            name = prefix + "_" + group.upper()
+            py.append(name + " = (" + ", ".join(enum + "." + i for i in ids) + ",)")
+            if prefix == "PARAM":
+                expr = " || ".join(f"(a)->{n} != (b)->{n}" for n in names)
+                header.append(f"#define {name}_CHANGED(a,b) ({expr})")
+    roles = params["parameter_roles"]
+    fields = {field["field"]: field["id_name"] for field in params["fields"]}
+    assigned = set()
+    for role, names in roles.items():
+        if not names or len(set(names)) != len(names) or assigned.intersection(names) or set(names) - fields.keys():
+            raise ValueError(f"Invalid or duplicate parameter in role {role}")
+        assigned.update(names)
+        ids = [fields[name] for name in names]
+        symbol = "PARAM_" + role.upper()
+        condition = " || ".join(f"(id) == {key}" for key in ids)
+        header.append(f"#define {symbol}(id) ({condition})")
+        py.append(symbol + " = frozenset([" + ", ".join("Pidx." + key for key in ids) + "])")
+    readonly = [f["id_name"] for f in params["fields"] if f.get("read_only")]
+    header.append("#define PARAM_READ_ONLY(id) (" + (" || ".join(f"(id) == {k}" for k in readonly) or "0") + ")")
+    py.append("PARAM_READ_ONLY = frozenset([" + ", ".join("Pidx." + k for k in readonly) + "])")
+    profile = params["apply_groups"]["profile"]
+    if any(fieldspec["val_type"] != "FLD_U32" for fieldspec in params["fields"] if fieldspec["field"] in profile):
+        raise ValueError("Profile requires U32 words")
+    reply = next(c["response"] for c in commands["commands"] if c["id_name"] == "CMD_OBS_TUNNING")
+    for i, field in enumerate(reply):
+        if field["offset"] != i or field["size"] != 1 or field["type"] != "FLD_U8":
+            raise ValueError("Observer result must consist of consecutive bytes")
+        key = "OBS_REPLY_" + field["name"].upper()
+        header.append(f"#define {key} {i}U")
+        py.append(f"{key} = {i}")
+    header.append(f"#define OBS_REPLY_SIZE {len(reply)}U")
+    py.append(f"OBS_REPLY_SIZE = {len(reply)}")
+    return _c_header("PROTO_GROUPS_H", header), "\n".join(py) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="检查生成结果是否同步，不写文件")
@@ -263,9 +313,12 @@ def main():
     types = load_yaml(SRC_DIR / "fieldvaluetype.yaml")
     params = load_yaml(SRC_DIR / "parameter.yaml")
     obs = load_yaml(SRC_DIR / "obsdata.yaml")
-    doc = normalize(load_yaml(SRC_DIR / "cmd.yaml"))
+    commands = load_yaml(SRC_DIR / "cmd.yaml")
+    doc = normalize(commands)
+    groups_h, groups_py = render_groups(params, obs, commands)
     outputs = {
-        PY_OUT / "__init__.py": _render_init(types, params, obs, doc),
+        PY_OUT / "__init__.py": _render_init(types, params, obs, doc) + "\n" + groups_py,
+        C_OUT / "protocol_groups.h": groups_h,
     }
     outputs.update({C_OUT / name: content
                     for name, content in _render_c_headers(types, params, obs, doc).items()})

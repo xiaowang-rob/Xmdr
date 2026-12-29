@@ -16,6 +16,7 @@ typedef struct {
     float speed_current_cap, acceleration_cap;
     float calibration_speed; // Internal sweep ceiling (shaft rad/s), never supplied by a user command.
     bool flux_calibration;
+    bool sl_probe; // internal stationary observer calibration only
     bool bypass_ripple;
 } tCmdCfg;
 
@@ -35,6 +36,7 @@ typedef struct {
 
 tCmdCfg cmd_default(eMotorState mode, const tParameter *param);
 bool cmd_value_valid(const tCmdValue *cmd);
+bool cmd_sl_ready(const tParameter *p, bool flux_calibration);
 bool cmd_config_valid(const tCmdCfg *cmd, const tParameter *param);
 
 #endif

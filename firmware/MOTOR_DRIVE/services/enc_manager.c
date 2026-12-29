@@ -173,7 +173,7 @@ void em_apply_calibration(tEncManager *em, const tParameter *param) {
         const uint8_t cycles = ratio && param->motor_polepairs % ratio == 0 ?
             param->motor_polepairs / ratio : 0;
         em->sc_calibrated = sc_parameters_valid(param) && cycles &&
-            isfinite(param->theta_offset) && param->sensorless == SENSORLESS_NONE;
+            isfinite(param->theta_offset);
         if (!em->sc_calibrated || em->sc_cycles != cycles)
             em->raw_sample.referenced = false;
         em->sc_cycles = cycles;
@@ -621,6 +621,7 @@ static void apply_sweep_step(tEncManager *em, const tEncCal_ctx *cal, eTuneOneSt
 }
 
 void em_sincos_sample(tEncManager *em, uint16_t a, uint16_t b, uint32_t ts_us) {
+    if (em->cal.sl_running) return; // The encoder fit is complete. Do not resume its sweep.
     em->sc_a = a;
     em->sc_b = b;
     em->sc_delta = 0.f;
@@ -696,15 +697,21 @@ void em_sincos_sample(tEncManager *em, uint16_t a, uint16_t b, uint32_t ts_us) {
 static const float sl_cal_hfi_v[3] = {0.50f, 0.80f, 1.00f};
 static const float sl_cal_pol_v[3] = {0.85f, 1.10f, 1.40f};
 
+static bool sl_trial(tMotorCtrl *m) {
+    sl_reset(&m->sl);
+    const tCmdCfg cfg = {.mode = MOTOR_CURRENT_MODE, .sl_probe = true};
+    if (!motor_cmd_cfg(m, &cfg)) return false;
+    m->sl.cal_force = 1u;
+    return true; // motion_begin initializes the current target to zero.
+}
+
 static eCalibrationResult start_sl_calibration(tEncManager *em) {
     tMotorCtrl *m = em->motor;
     const tParameter *p = &m->param;
     if (em->gate->fault != FAULT_NONE || !em->gate->sp.zero_ready || m->mode != MOTOR_IDLE)
         return CAL_NOT_READY;
-    float lmax = fmaxf(p->motor_ld, p->motor_lq);
-    if (!(p->motor_rs > 0.0f && p->motor_ld > 0.0f && p->motor_lq > 0.0f &&
-          p->motor_polepairs > 0u &&
-          fabsf(p->motor_lq - p->motor_ld) >= 0.05f * lmax))
+    em->settings->sl_verified = m->param.sl_verified = 0; // no automatic handover after an inconclusive calibration
+    if (!p->motor_polepairs || !cmd_config_valid(&(tCmdCfg){.mode=MOTOR_CURRENT_MODE,.sl_probe=true},p))
         return CAL_INVALID_REQUEST;
     em->cal.sl_saved_hfi_v = p->sl_hfi_volt;
     em->cal.sl_saved_pol_v = p->sl_pol_volt;
@@ -724,12 +731,9 @@ static eCalibrationResult start_sl_calibration(tEncManager *em) {
         bsp_critical_exit(token);
         return CAL_OK;
     }
-    tCmdCfg cfg = {.mode = MOTOR_CURRENT_MODE};
-    tCmdValue val = {.mode = MOTOR_CURRENT_MODE, .value.current = 0.0f};
     uint32_t token = bsp_critical_enter();
-    bool ok = motor_cmd_cfg(m, &cfg) && motor_cmd_set(m, &val);
+    bool ok = sl_trial(m);
     if (ok) {
-        m->sl.cal_force = 1u;
         em->cal.sl_running = true;
         em->cal.active = true;
         em->cal.fit_pending = false;
@@ -746,6 +750,7 @@ static eCalibrationResult start_sl_calibration(tEncManager *em) {
 eCalibrationResult em_cal_start(tEncManager *em, float current) {
     const tParameter *configured = em->settings;
     const tParameter *active = &em->motor->param;
+    if (em->cal.active || em->cal.fit_pending) return CAL_BUSY;
     bool has_sl = configured->sensorless == SENSORLESS_HFISMO;
     bool has_enc = configured->rotor_enc != ENC_NONE;
     if (!has_sl && !has_enc)
@@ -753,7 +758,7 @@ eCalibrationResult em_cal_start(tEncManager *em, float current) {
     if (active->sensorless != configured->sensorless || active->rotor_enc != configured->rotor_enc)
         return CAL_NOT_READY;
 
-    em->cal.sl_mode = has_sl ? (has_enc ? 2u : 1u) : 0u;
+    em->cal.sl_mode = has_enc ? 2u : 1u;
     em->cal.sl_running = false;
     em->cal.sl_ok = false;
     em->cal.enc_done = false;
@@ -777,7 +782,7 @@ eCalibrationResult em_cal_start(tEncManager *em, float current) {
 void em_cal_abort(tEncManager *em, eCalibrationResult result) {
     uint32_t token = bsp_critical_enter();
     if (em->cal.sl_running) {
-        em->motor->sl.cal_force = 0u;
+        sl_reset(&em->motor->sl);
         em->motor->param.sl_hfi_volt = em->cal.sl_saved_hfi_v;
         em->motor->param.sl_pol_volt = em->cal.sl_saved_pol_v;
         em->cal.sl_running = false;
@@ -827,7 +832,7 @@ bool em_cal_finished(tEncManager *em, eCalibrationResult *result) {
                 eCalibrationResult sl_res = start_sl_calibration(em);
                 if (sl_res == CAL_OK)
                     return false;
-                em->cal.result = sl_res;
+                if (sl_res != CAL_INVALID_REQUEST) em->cal.result = sl_res;
             }
         }
     }
@@ -846,6 +851,7 @@ bool em_cal_apply(tEncManager *em) {
         bool ok = em->gate->fault == FAULT_NONE && !em->gate->enable &&
                   m->mode == MOTOR_IDLE && !m->pwm.enabled;
         if (ok) {
+            em->settings->sl_verified = m->param.sl_verified = 1;
             em->settings->sl_hfi_volt = m->param.sl_hfi_volt = em->cal.sl_hfi_v;
             em->settings->sl_pol_volt = m->param.sl_pol_volt = em->cal.sl_pol_v;
             em->settings->hfi_smo_threshold = m->param.hfi_smo_threshold = em->cal.sl_thresh;
@@ -909,6 +915,7 @@ bool em_cal_apply(tEncManager *em) {
         em->settings->theta_offset = m->param.theta_offset;
         em->settings->positive_dir = cal->out.direction;
         if (em->cal.sl_mode == 2u && em->cal.sl_ok) {
+            em->settings->sl_verified = m->param.sl_verified = 1;
             em->settings->sl_hfi_volt = m->param.sl_hfi_volt = em->cal.sl_hfi_v;
             em->settings->sl_pol_volt = m->param.sl_pol_volt = em->cal.sl_pol_v;
             em->settings->hfi_smo_threshold = m->param.hfi_smo_threshold = em->cal.sl_thresh;
@@ -933,20 +940,24 @@ void em_cal_tick(tEncManager *em) {
     if (em->cal.sl_running) {
         tMotorCtrl *m = em->motor;
         if (em->cal.tick_div > 0u) {
-            if (--em->cal.tick_div == 0u) {
-                tCmdCfg cfg = {.mode = MOTOR_CURRENT_MODE};
-                tCmdValue val = {.mode = MOTOR_CURRENT_MODE, .value.current = 0.0f};
-                if (!motor_cmd_cfg(m, &cfg) || !motor_cmd_set(m, &val)) {
-                    em_cal_abort(em, CAL_NOT_READY);
-                    return;
-                }
-                m->sl.cal_force = 1u;
-            }
+            if (--em->cal.tick_div == 0u && !sl_trial(m))
+                em_cal_abort(em, CAL_NOT_READY);
             return;
         }
-        ++em->cal.sl_ticks;
+        if (m->mode == MOTOR_STARTING || em->gate->startup_pending) {
+            if (++em->cal.sl_ticks > 2000u) em_cal_abort(em, CAL_TIMEOUT);
+            return;
+        }
+        if (m->mode == MOTOR_IDLE && !m->sl.fault_code) {
+            em_cal_abort(em, CAL_ABORTED);
+            return;
+        }
+        if (++em->cal.sl_ticks > 2400u) {
+            em_cal_abort(em, CAL_TIMEOUT);
+            return;
+        }
         bool failed = (m->mode == MOTOR_IDLE) || (m->sl.fault_code != 0u);
-        bool done = !failed && (m->sl.stage == 3u) && (em->cal.sl_ticks >= 300u);
+        bool done = !failed && (m->sl.stage == 3u) && (m->sl.tick >= 300u);
         if (done && m->sl.hfi_good >= 15u && fabsf(m->sl.pol_delta) >= 0.10f) {
             float pp = (float)m->param.motor_polepairs;
             em->cal.sl_hfi_v = sl_cal_hfi_v[em->cal.sl_cand];
@@ -956,7 +967,7 @@ void em_cal_tick(tEncManager *em) {
                 : MATH_CLAMP(280.0f / pp, 12.0f, 30.0f);
             em->cal.sl_ok = true;
             em->cal.sl_running = false;
-            m->sl.cal_force = 0u;
+            sl_reset(&m->sl);
             m->param.sl_hfi_volt = em->cal.sl_saved_hfi_v;
             m->param.sl_pol_volt = em->cal.sl_saved_pol_v;
             motor_stop(m);
@@ -964,21 +975,15 @@ void em_cal_tick(tEncManager *em) {
             em->cal.active = false;
             return;
         }
-        if (failed || em->cal.sl_ticks >= 320u) {
+        if (failed || m->sl.tick >= 320u) {
             if (++em->cal.sl_cand < 3u) {
                 motor_stop(m);
                 em->cal.sl_ticks = 0u;
                 m->param.sl_hfi_volt = sl_cal_hfi_v[em->cal.sl_cand];
                 m->param.sl_pol_volt = sl_cal_pol_v[em->cal.sl_cand];
-                tCmdCfg cfg = {.mode = MOTOR_CURRENT_MODE};
-                tCmdValue val = {.mode = MOTOR_CURRENT_MODE, .value.current = 0.0f};
-                if (!motor_cmd_cfg(m, &cfg) || !motor_cmd_set(m, &val)) {
-                    em_cal_abort(em, CAL_NOT_READY);
-                } else {
-                    m->sl.cal_force = 1u;
-                }
+                if (!sl_trial(m)) em_cal_abort(em, CAL_NOT_READY);
             } else {
-                em_cal_abort(em, CAL_INVALID_DATA);
+                em_cal_abort(em, em->cal.enc_done ? CAL_OK : CAL_INVALID_DATA);
             }
         }
         return;

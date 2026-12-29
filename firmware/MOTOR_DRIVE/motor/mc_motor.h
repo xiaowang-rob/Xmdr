@@ -63,6 +63,7 @@ typedef struct {
     tCtrl ctrl;
     tMcSensor sensor;
     tSensorless sl;
+    bool shadow_ready;
     tMotorRl rl;
     struct {
         float target, ramp_step;
@@ -86,6 +87,8 @@ bool motor_config(tMotorCtrl *motor, const tParameter *param);
 void motor_apply_idle_config(tMotorCtrl *motor, const tParameter *param);
 /* IDLE 时提交配置，配置时隙完成后开始运行。 */
 bool motor_cmd_cfg(tMotorCtrl *motor, const tCmdCfg *cfg);
+// Only for the current external control owner. Never starts a stopped motor.
+bool motor_reconfigure(tMotorCtrl *motor, const tCmdCfg *cfg);
 bool motor_anticog_request(tMotorCtrl *m, const uint8_t *data, unsigned len);
 float motor_anticog_step(tMotorCtrl *m, float theta, float ref);
 bool motor_map_block(tMotorCtrl *m, const uint8_t *data, unsigned len);

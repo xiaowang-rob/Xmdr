@@ -1,4 +1,5 @@
 #include "parameters.h"
+#include "protocol_groups.h"
 
 #include "bsp_flash.h"
 #include <stddef.h>
@@ -123,6 +124,8 @@ typedef struct
     int16_t ripple_cos2, ripple_sin2;
     bool ripple_enable;
     float sl_hfi_volt, sl_pol_volt, sl_blend_ratio, sl_hfi_bw, sl_smo_gain;
+    uint8_t sl_verified;
+    uint32_t profile_0, profile_1, profile_2; // offsets only, never present in legacy records
 } tLegacyParameter;
 
 /* Schema 13 layout (before enc_chip merged into eEncList and sl_* params added). */
@@ -175,6 +178,7 @@ typedef struct {
     uint32_t schema, end;
 } tStoredParameter;
 enum {
+    OLD_S14 = offsetof(tParameter, sl_verified) + 8U,
     OLD_S13 = sizeof(tParamS13) + 2 * sizeof(uint32_t),
     // S12 ended in a bool with three padding bytes, now reused by the map.
     S12_DATA = offsetof(tParamS13, vsched_enable) + sizeof(bool),
@@ -208,10 +212,13 @@ static uint8_t migrate_spi_enc(uint8_t enc, uint8_t chip) {
     return ENC_MT6816;
 }
 
-static void import_s13(tParameter *dst, const tParamS13 *src) {
+static void import_s13(tParameter *dst, const tParamS13 *src, unsigned bytes) {
+    // Copy only fields present in this schema. Later fields retain param_default.
+    _Static_assert(sizeof(tParamS13) - offsetof(tParamS13, vlkp) ==
+                   offsetof(tParameter, sl_hfi_volt) - offsetof(tParameter, vlkp), "S13 tail layout");
     memcpy(dst, src, offsetof(tParameter, vlkp));
-    memcpy(&dst->vlkp, &src->vlkp,
-           offsetof(tParameter, ripple_enable) + sizeof(bool) - offsetof(tParameter, vlkp));
+    memcpy((uint8_t *)dst + offsetof(tParameter, vlkp),
+           (const uint8_t *)src + offsetof(tParamS13, vlkp), bytes - offsetof(tParamS13, vlkp));
     dst->rotor_enc = migrate_spi_enc(src->rotor_enc, src->enc_chip);
     dst->abs_pos_enc = migrate_spi_enc(src->abs_pos_enc, src->enc_chip);
     if (!(dst->hfi_smo_threshold > 0.0f))
@@ -228,7 +235,7 @@ static bool find_record(tParamService *param, tRecordBody *out, unsigned *size) 
         tParamHdr hdr;
         if (!h->ops->read(h->dev, at, (uint8_t *)&hdr, sizeof hdr)) return false;
         unsigned n = hdr.size;
-        bool tagged = n == sizeof(tStoredParameter) || n == OLD_S13 || n == OLD_S12 || n == OLD_S11 || n == OLD_S10 || n == OLD_S9 || n == OLD_S7 || n == OLD_S6;
+        bool tagged = n == sizeof(tStoredParameter) || n == OLD_S14 || n == OLD_S13 || n == OLD_S12 || n == OLD_S11 || n == OLD_S10 || n == OLD_S9 || n == OLD_S7 || n == OLD_S6;
         if (!tagged && n != OLD_S5 && n != OLD_S4 &&
             n != OLD_BASE && n != LEGACY_SIZE) continue;
         uint32_t seq = hdr.reserved[0];
@@ -248,8 +255,9 @@ static bool find_record(tParamService *param, tRecordBody *out, unsigned *size) 
             uint32_t tag[2];
             memcpy(tag, (const uint8_t *)&body + n - sizeof tag, sizeof tag);
             uint32_t schema = n == OLD_S6 ? 6U : n == OLD_S7 ? 7U : 8U;
-            if (n == sizeof(tStoredParameter)) {
-                if (tag[0] != 14U || tag[1] != 0x5844523EU ||
+            if (n == sizeof(tStoredParameter) || n == OLD_S14) {
+                unsigned expected = n == OLD_S14 ? 14U : 15U;
+                if (tag[0] != expected || tag[1] != 0x58445230U + expected ||
                     ((const uint8_t *)&body)[offsetof(tParameter,ripple_enable)] > 1U ||
                     ((const uint8_t *)&body)[offsetof(tParameter,vsched_enable)] > 1U ||
                     ((const uint8_t *)&body)[offsetof(tParameter,boost_enable)] > 1U ||
@@ -325,8 +333,8 @@ bool param_init(tParamService *param) {
         return true;
     }
     if (!len) return true;
-    if (len == sizeof(tStoredParameter)) {
-        param->value = record.saved.value;
+    if (len == sizeof(tStoredParameter) || len == OLD_S14) {
+        memcpy(&param->value, &record, len - 8U);
         if (!values_finite(param)) {
             param->value = param_default;
             param->recovery_required = true;
@@ -334,9 +342,8 @@ bool param_init(tParamService *param) {
         return true;
     }
     if (len == OLD_S13 || len == OLD_S12 || len == OLD_S11 || len == OLD_S10 || len == OLD_S9 || len == OLD_S7 || len == OLD_S6) {
-        tParamS13 tmp = {0};
-        memcpy(&tmp, &record.s13.value, len == OLD_S12 ? S12_DATA : len - 2U * sizeof(uint32_t));
-        import_s13(&param->value, &tmp);
+        unsigned bytes = len == OLD_S12 ? S12_DATA : len - 2U * sizeof(uint32_t);
+        import_s13(&param->value, &record.s13.value, bytes);
         if (!values_finite(param)) {
             param->value = param_default;
             param->recovery_required = true;
@@ -352,7 +359,7 @@ bool param_init(tParamService *param) {
         memcpy(&margin, old + offsetof(tParamS13, can_rate), sizeof(margin));
         memcpy((uint8_t *)&tmp + offsetof(tParamS13, can_rate),
                old + OLD_CAN, len - OLD_CAN);
-        import_s13(&param->value, &tmp);
+        import_s13(&param->value, &tmp, len - 2U * sizeof(float));
     } else {
         // Added fields retain their defaults when absent from the old image.
         for (unsigned i = 0; i < PARAM_NUM; ++i) {
@@ -386,7 +393,7 @@ bool param_init(tParamService *param) {
 // 保存参数到存储单元
 static bool save_record(tParamService *param, const tParameter *value) {
     struct { tParamHdr hdr; tStoredParameter body; } record = {
-        .body = {.value = *value, .schema = 14, .end = 0x5844523EU}
+        .body = {.value = *value, .schema = 15, .end = 0x5844523FU}
     };
     _Static_assert(sizeof(record) == PARAM_BLOB_SIZE, "S7 record layout");
     tStorage *s = &param->storage;
@@ -450,6 +457,7 @@ bool param_reset(tParamService *param) {
 }
 
 bool param_set(tParamService *param, uint8_t port, eParameter para, const uint8_t *value) {
+    if (PARAM_READ_ONLY(para)) return false;
     if (!value || (unsigned)para >= PARAM_NUM || !fields[para].size) return false;
     if (fields[para].type == FLD_BOOL && *value > 1U) return false;
     if (param->pending && param->writer != port) return false;

@@ -1,5 +1,26 @@
 struct_name: tParameter
 enum_name: eParameter
+# Each category lists tParameter members. Unlisted fields use normal idle apply.
+apply_groups:
+  probe: [sl_hfi_volt, sl_pol_volt, sl_hfi_bw]
+  profile: [profile_0, profile_1, profile_2]
+  plant: [motor_rs, motor_ld, motor_lq]
+  bandwidth: [clbw_coef, dclbw, qclbw]
+  encoder: [rotor_enc]
+  coordinates: [motor_polepairs, theta_offset, positive_dir, sensorless, sincos_ratio]
+  ellipse: [sin_amp, cos_amp, sin_offset, cos_offset, sincos_cross]
+  protection: [motor_rated_current, motor_max_current, undervoltage_threshold, overvoltage_threshold, overtemp_threshold]
+  restart: [can_rate, can_id]
+  live_reply: [can_mode]
+  reserved: [abi_count, abi_filter, abi_index, abs_pos_enc]
+# Firmware ownership. Unlisted parameters are operator settings.
+# Calibration data travels with a motor profile. Internal tuning stays on device.
+parameter_roles:
+  internal: [motor_type, motor_kv, cfalpha, fwlkp, fwlki, boost_full_speed, boost_exit_speed]
+  derived: [dclkp, dclki, qclkp, qclki]
+  calibration: [motor_ru, motor_rv, motor_rw, motor_j, motor_b, sin_amp, cos_amp, sin_offset, cos_offset, sincos_cross, sincos_ratio, sincos_fl, sl_hfi_volt, sl_pol_volt, ripple_order1, ripple_cos1, ripple_sin1, ripple_order2, ripple_cos2, ripple_sin2]
+  identity: [profile_0, profile_1, profile_2]
+  diagnostic: [sl_verified]
 special_ids:
   - {
       id_name: PARAM_ALL,
@@ -29,7 +50,7 @@ fields:
     default: 7
   - {
       field: motor_kv,
-      name: 电机KV值,
+      name: 电机 KV 值,
       id_name: PARAM_MOTOR_KV,
       id: 0x03,
       unit: rpm/V,
@@ -45,7 +66,7 @@ fields:
     default: 3
   - {
       field: motor_rs,
-      name: 定子电阻(Rs),
+      name: 定子电阻（Rs）,
       id_name: PARAM_MOTOR_RS,
       id: 0x05,
       unit: Ω,
@@ -54,7 +75,7 @@ fields:
     }
   - {
       field: motor_ld,
-      name: d轴电感(Ld),
+      name: d 轴电感（Ld）,
       id_name: PARAM_MOTOR_LD,
       id: 0x06,
       unit: H,
@@ -63,7 +84,7 @@ fields:
     }
   - {
       field: motor_lq,
-      name: q轴电感(Lq),
+      name: q 轴电感（Lq）,
       id_name: PARAM_MOTOR_LQ,
       id: 0x07,
       unit: H,
@@ -71,14 +92,14 @@ fields:
       default: 4.0e-06,
     }
   - field: motor_psif
-    name: 永磁体磁链(λ)
+    name: 永磁体磁链（λ）
     id_name: PARAM_MOTOR_PSIF
     id: 0x08
     unit: Wb
     val_type: FLD_F32
     default: 0.0
   - field: motor_ke
-    name: 转矩常数(Kt)
+    name: 转矩常数（Kt）
     id_name: PARAM_MOTOR_KE
     id: 0x09
     unit: N·m/A
@@ -86,7 +107,7 @@ fields:
     default: 0.0
   - {
       field: motor_j,
-      name: 转动惯量(J),
+      name: 转动惯量（J）,
       id_name: PARAM_MOTOR_J,
       id: 0x0A,
       unit: kg·m²,
@@ -94,7 +115,7 @@ fields:
       default: 0.0,
     }
   - field: motor_b
-    name: 粘滞摩擦系数(B)
+    name: 粘滞摩擦系数（B）
     id_name: PARAM_MOTOR_B
     id: 0x0B
     unit: N·m·s/rad
@@ -105,13 +126,13 @@ fields:
       name: 电流环带宽系数,
       id_name: PARAM_CLBW_COEF,
       id: 0x0C,
-      unit: 0~1,
+      unit: "", tooltip: "范围 0～1",
       val_type: FLD_F32,
       default: 0.5,
     }
   - {
       field: dclbw,
-      name: d轴电流环带宽,
+      name: d 轴电流环带宽,
       id_name: PARAM_DCLBW,
       id: 0x0D,
       unit: rad/s,
@@ -120,7 +141,7 @@ fields:
     }
   - {
       field: dclkp,
-      name: d轴电流环Kp,
+      name: d 轴电流环 Kp,
       id_name: PARAM_DCLKP,
       id: 0x0E,
       unit: V/A,
@@ -129,7 +150,7 @@ fields:
     }
   - {
       field: dclki,
-      name: d轴电流环Ki,
+      name: d 轴电流环 Ki,
       id_name: PARAM_DCLKI,
       id: 0x0F,
       unit: V/(A·s),
@@ -138,7 +159,7 @@ fields:
     }
   - {
       field: qclbw,
-      name: q轴电流环带宽,
+      name: q 轴电流环带宽,
       id_name: PARAM_QCLBW,
       id: 0x10,
       unit: rad/s,
@@ -147,7 +168,7 @@ fields:
     }
   - {
       field: qclkp,
-      name: q轴电流环Kp,
+      name: q 轴电流环 Kp,
       id_name: PARAM_QCLKP,
       id: 0x11,
       unit: V/A,
@@ -156,7 +177,7 @@ fields:
     }
   - {
       field: qclki,
-      name: q轴电流环Ki,
+      name: q 轴电流环 Ki,
       id_name: PARAM_QCLKI,
       id: 0x12,
       unit: V/(A·s),
@@ -168,7 +189,7 @@ fields:
       name: 电流滤波系数,
       id_name: PARAM_CFALPHA,
       id: 0x13,
-      unit: 0~1,
+      unit: "", tooltip: "范围 0～1",
       val_type: FLD_F32,
       default: 0.5,
     }
@@ -199,7 +220,7 @@ fields:
         - { id_name: ENC_NONE, id: 0, comment: 禁用 }
         - { id_name: ENC_INT, id: 1, comment: 内置编码器 }
         - { id_name: ENC_MT6816, id: 3, comment: MT6816 (SPI) }
-        - { id_name: ENC_ABI, id: 4, comment: ABI编码器 }
+        - { id_name: ENC_ABI, id: 4, comment: ABI 编码器 }
         - { id_name: ENC_SINCOS, id: 5, comment: 正交 Sin/Cos 信号 }
         - { id_name: ENC_MT6835, id: 6, comment: MT6835 (SPI) }
         - { id_name: ENC_AS5047, id: 7, comment: AS5047 (SPI) }
@@ -217,7 +238,7 @@ fields:
         - { id_name: ENC_NONE, id: 0, comment: 禁用 }
         - { id_name: ENC_INT, id: 1, comment: 内置编码器 }
         - { id_name: ENC_MT6816, id: 3, comment: MT6816 (SPI) }
-        - { id_name: ENC_ABI, id: 4, comment: ABI编码器 }
+        - { id_name: ENC_ABI, id: 4, comment: ABI 编码器 }
         - { id_name: ENC_SINCOS, id: 5, comment: 正交 Sin/Cos 信号 }
         - { id_name: ENC_MT6835, id: 6, comment: MT6835 (SPI) }
         - { id_name: ENC_AS5047, id: 7, comment: AS5047 (SPI) }
@@ -236,28 +257,28 @@ fields:
     val_type: FLD_BOOL
     default: false
   - field: hfi_smo_threshold
-    name: HFI/SMO切换下限
+    name: HFI/SMO 切换下限
     id_name: PARAM_HFI_SMO_THRESHOLD
     id: 0x19
     unit: rad/s
     val_type: FLD_F32
     default: 20.0
   - field: abi_count
-    name: ABI编码器线数
+    name: ABI 编码器线数
     id_name: PARAM_ABI_COUNT
     id: 0x22
     unit: counts/rev
     val_type: FLD_U16
     default: 8192
   - field: abi_filter
-    name: 滤波系数
+    name: ABI 输入滤波
     id_name: PARAM_ABI_FILTER
     id: 0x23
     unit: ""
     val_type: FLD_F32
     default: 0.5
   - field: abi_index
-    name: abi编码器有无 I输入
+    name: ABI 索引脉冲（I 相）
     id_name: PARAM_ABI_INDEX
     id: 0x24
     unit: ""
@@ -265,13 +286,13 @@ fields:
     default: 0
     options:
       enum_name: eAbiIndex
-      comment: abi编码器有无 I输入
+      comment: ABI 索引脉冲（I 相）
       items:
         - { id_name: ABI_INDEX_OFF, comment: 无 }
         - { id_name: ABI_INDEX_ON, comment: 有 }
   - {
       field: sin_amp,
-      name: SIN幅值,
+      name: Sin 幅值,
       id_name: PARAM_SIN_AMP,
       id: 0x25,
       unit: V,
@@ -280,7 +301,7 @@ fields:
     }
   - {
       field: cos_amp,
-      name: COS幅值,
+      name: Cos 幅值,
       id_name: PARAM_COS_AMP,
       id: 0x26,
       unit: V,
@@ -289,7 +310,7 @@ fields:
     }
   - {
       field: sin_offset,
-      name: SIN偏移,
+      name: Sin 偏移,
       id_name: PARAM_SIN_OFFSET,
       id: 0x27,
       unit: V,
@@ -298,7 +319,7 @@ fields:
     }
   - {
       field: cos_offset,
-      name: COS偏移,
+      name: Cos 偏移,
       id_name: PARAM_COS_OFFSET,
       id: 0x28,
       unit: V,
@@ -309,12 +330,13 @@ fields:
     name: 正交信号滤波系数
     id_name: PARAM_SINCOS_FL
     id: 0x29
-    unit: 0~1
+    unit: ""
+    tooltip: "范围 0～1"
     val_type: FLD_F32
     default: 0.5
   - {
       field: vlkp,
-      name: 速度环Kp,
+      name: 速度环 Kp,
       id_name: PARAM_VLKP,
       id: 0x2B,
       unit: "",
@@ -323,7 +345,7 @@ fields:
     }
   - {
       field: vlki,
-      name: 速度环Ki,
+      name: 速度环 Ki,
       id_name: PARAM_VLKI,
       id: 0x2C,
       unit: "",
@@ -348,11 +370,11 @@ fields:
       enum_name: ePosPidmode
       comment: 位置环pid模式
       items:
-        - { id_name: POS_PID_PVC, comment: PVC三环级联(抗干扰) }
-        - { id_name: POS_PID_PC, comment: PC双环(高响应) }
+        - { id_name: POS_PID_PVC, comment: PVC 三环级联（抗干扰） }
+        - { id_name: POS_PID_PC, comment: PC 双环（高响应） }
   - {
       field: plkp,
-      name: 位置环Kp,
+      name: 位置环 Kp,
       id_name: PARAM_PLKP,
       id: 0x2F,
       unit: 1/s,
@@ -361,7 +383,7 @@ fields:
     }
   - {
       field: plki,
-      name: 位置环Ki,
+      name: 位置环 Ki,
       id_name: PARAM_PLKI,
       id: 0x30,
       unit: 1/s²,
@@ -370,7 +392,7 @@ fields:
     }
   - {
       field: plkd,
-      name: 位置环Kd,
+      name: 位置环 Kd,
       id_name: PARAM_PLKD,
       id: 0x31,
       unit: "",
@@ -382,7 +404,7 @@ fields:
       name: 位置环滤波系数,
       id_name: PARAM_PLALPHA,
       id: 0x32,
-      unit: 0~1,
+      unit: "", tooltip: "范围 0～1",
       val_type: FLD_F32,
       default: 0.5,
     }
@@ -417,7 +439,7 @@ fields:
     default: 15000
   - {
       field: mit_kp,
-      name: MIT 刚度(Kp),
+      name: MIT 刚度（Kp）,
       id_name: PARAM_MIT_KP,
       id: 0x36,
       unit: N·m/rad,
@@ -425,7 +447,7 @@ fields:
       default: 0.0,
     }
   - field: mit_kd
-    name: MIT 阻尼(Kd)
+    name: MIT 阻尼（Kd）
     id_name: PARAM_MIT_KD
     id: 0x37
     unit: N·m·s/rad
@@ -447,7 +469,7 @@ fields:
     default: 0.0
   - {
       field: mit_tmax,
-      name: MIT最大扭矩,
+      name: MIT 最大转矩,
       id_name: PARAM_MIT_TMAX,
       id: 0x3A,
       unit: N·m,
@@ -456,7 +478,7 @@ fields:
     }
   - {
       field: fwlkp,
-      name: 弱磁Kp,
+      name: 弱磁 Kp,
       id_name: PARAM_FWLKP,
       id: 0x3B,
       unit: "",
@@ -465,7 +487,7 @@ fields:
     }
   - {
       field: fwlki,
-      name: 弱磁Ki,
+      name: 弱磁 Ki,
       id_name: PARAM_FWLKI,
       id: 0x3C,
       unit: "",
@@ -508,7 +530,7 @@ fields:
     val_type: FLD_F32
     default: 80
   - field: can_rate
-    name: CAN速率
+    name: CAN 波特率
     id_name: PARAM_CAN_RATE
     id: 0x47
     unit: ""
@@ -516,7 +538,7 @@ fields:
     default: 0
     options:
       enum_name: eCanRate
-      comment: CAN速率
+      comment: CAN 波特率
       items:
         - { id_name: CAN_RATE_1000K, comment: 1Mbps }
         - { id_name: CAN_RATE_500K, comment: 500Kbps }
@@ -530,7 +552,7 @@ fields:
       default: 1,
     }
   - field: can_mode
-    name: CAN模式
+    name: CAN 反馈模式
     id_name: PARAM_CAN_MODE
     id: 0x49
     unit: ""
@@ -538,7 +560,7 @@ fields:
     default: 0
     options:
       enum_name: eCanMode
-      comment: CAN模式
+      comment: CAN 反馈模式
       items:
         - { id_name: CAN_SILENCE, comment: 静默模式 }
         - { id_name: CAN_ANSWER, comment: 响应模式 }
@@ -547,14 +569,16 @@ fields:
     name: 弱磁触发阈值
     id_name: PARAM_FW_DUTY_THRESHOLD
     id: 0x4A
-    unit: "0~1"
+    unit: ""
+    tooltip: "范围 0～1"
     val_type: FLD_F32
     default: 0.95
   - field: fw_current_ratio
     name: 弱磁电流上限比例
     id_name: PARAM_FW_CURRENT_RATIO
     id: 0x4B
-    unit: "0~1"
+    unit: ""
+    tooltip: "范围 0～1"
     val_type: FLD_F32
     default: 1.0
   - field: current_feedforward
@@ -600,19 +624,19 @@ fields:
     val_type: FLD_U8
     default: 1
 
-  - { field: motor_ru, name: U相等效电阻(Ru), id_name: PARAM_MOTOR_RU, id: 0x51, unit: Ω, val_type: FLD_F32, default: 0.0 }
-  - { field: motor_rv, name: V相等效电阻(Rv), id_name: PARAM_MOTOR_RV, id: 0x52, unit: Ω, val_type: FLD_F32, default: 0.0 }
-  - { field: motor_rw, name: W相等效电阻(Rw), id_name: PARAM_MOTOR_RW, id: 0x53, unit: Ω, val_type: FLD_F32, default: 0.0 }
+  - { field: motor_ru, name: U 相等效电阻（Ru）, id_name: PARAM_MOTOR_RU, id: 0x51, unit: Ω, val_type: FLD_F32, default: 0.0 }
+  - { field: motor_rv, name: V 相等效电阻（Rv）, id_name: PARAM_MOTOR_RV, id: 0x52, unit: Ω, val_type: FLD_F32, default: 0.0 }
+  - { field: motor_rw, name: W 相等效电阻（Rw）, id_name: PARAM_MOTOR_RW, id: 0x53, unit: Ω, val_type: FLD_F32, default: 0.0 }
   - { field: phase_r_enable, name: 三相电阻补偿, id_name: PARAM_PHASE_R_ENABLE, id: 0x54, unit: "", val_type: FLD_BOOL, default: false }
-  - { field: boost_ratio, name: 增磁电流比例 (0～0.1), id_name: PARAM_BOOST_RATIO, id: 0x55, unit: "", val_type: FLD_F32, default: 0.1 }
+  - { field: boost_ratio, name: 增磁电流比例, tooltip: "范围 0～0.1", id_name: PARAM_BOOST_RATIO, id: 0x55, unit: "", val_type: FLD_F32, default: 0.1 }
   - { field: boost_full_speed, name: 全增磁速度, id_name: PARAM_BOOST_FULL_SPEED, id: 0x56, unit: "rad/s", val_type: FLD_F32, default: 10.0 }
   - { field: boost_exit_speed, name: 增磁退出速度, id_name: PARAM_BOOST_EXIT_SPEED, id: 0x57, unit: "rad/s", val_type: FLD_F32, default: 30.0 }
   - { field: boost_enable, name: 启动与低速增磁, id_name: PARAM_BOOST_ENABLE, id: 0x58, unit: "", val_type: FLD_BOOL, default: false }
 
-  - { field: vsched_start, name: Kp调度起始速度, id_name: PARAM_VSCHED_START, id: 0x59, unit: "rad/s", val_type: FLD_F32, default: 5.0 }
-  - { field: vsched_end, name: Kp调度结束速度, id_name: PARAM_VSCHED_END, id: 0x5A, unit: "rad/s", val_type: FLD_F32, default: 10.0 }
-  - { field: vsched_ratio, name: 高速Kp比例（大于0且不超过1）, id_name: PARAM_VSCHED_RATIO, id: 0x5B, unit: "", val_type: FLD_F32, default: 0.6666667 }
-  - { field: vsched_enable, name: 速度环Kp调度, id_name: PARAM_VSCHED_ENABLE, id: 0x5C, unit: "", val_type: FLD_BOOL, default: false }
+  - { field: vsched_start, name: Kp 调度起始速度, id_name: PARAM_VSCHED_START, id: 0x59, unit: "rad/s", val_type: FLD_F32, default: 5.0 }
+  - { field: vsched_end, name: Kp 调度结束速度, id_name: PARAM_VSCHED_END, id: 0x5A, unit: "rad/s", val_type: FLD_F32, default: 10.0 }
+  - { field: vsched_ratio, name: 高速 Kp 比例, tooltip: "大于 0 且不超过 1", id_name: PARAM_VSCHED_RATIO, id: 0x5B, unit: "", val_type: FLD_F32, default: 0.6666667 }
+  - { field: vsched_enable, name: 速度环 Kp 调度, id_name: PARAM_VSCHED_ENABLE, id: 0x5C, unit: "", val_type: FLD_BOOL, default: false }
   - { field: ripple_order1, name: 补偿1阶次, id_name: PARAM_RIPPLE_ORDER1, id: 0x5D, unit: "", val_type: FLD_U8, default: 0 }
   - { field: ripple_cos1, name: 补偿1余弦, id_name: PARAM_RIPPLE_COS1, id: 0x5E, unit: "mA", val_type: FLD_I16, default: 0 }
   - { field: ripple_sin1, name: 补偿1正弦, id_name: PARAM_RIPPLE_SIN1, id: 0x5F, unit: "mA", val_type: FLD_I16, default: 0 }
@@ -620,8 +644,12 @@ fields:
   - { field: ripple_cos2, name: 补偿2余弦, id_name: PARAM_RIPPLE_COS2, id: 0x61, unit: "mA", val_type: FLD_I16, default: 0 }
   - { field: ripple_sin2, name: 补偿2正弦, id_name: PARAM_RIPPLE_SIN2, id: 0x62, unit: "mA", val_type: FLD_I16, default: 0 }
   - { field: ripple_enable, name: 低速波动补偿, id_name: PARAM_RIPPLE_ENABLE, id: 0x63, unit: "", val_type: FLD_BOOL, default: false }
-  - { field: sl_hfi_volt, name: HFI注入电压, id_name: PARAM_SL_HFI_VOLT, id: 0x64, unit: "V", val_type: FLD_F32, default: 0.8 }
+  - { field: sl_hfi_volt, name: HFI 注入电压, id_name: PARAM_SL_HFI_VOLT, id: 0x64, unit: "V", val_type: FLD_F32, default: 0.8 }
   - { field: sl_pol_volt, name: 极性脉冲电压, id_name: PARAM_SL_POL_VOLT, id: 0x65, unit: "V", val_type: FLD_F32, default: 1.1 }
   - { field: sl_blend_ratio, name: 过渡带上限倍率, id_name: PARAM_SL_BLEND_RATIO, id: 0x66, unit: "", val_type: FLD_F32, default: 1.75 }
-  - { field: sl_hfi_bw, name: HFI跟踪增益倍率, id_name: PARAM_SL_HFI_BW, id: 0x67, unit: "", val_type: FLD_F32, default: 1.0 }
-  - { field: sl_smo_gain, name: SMO滑模增益倍率, id_name: PARAM_SL_SMO_GAIN, id: 0x68, unit: "", val_type: FLD_F32, default: 1.0 }
+  - { field: sl_hfi_bw, name: HFI 跟踪增益倍率, id_name: PARAM_SL_HFI_BW, id: 0x67, unit: "", val_type: FLD_F32, default: 1.0 }
+  - { field: sl_smo_gain, name: SMO 滑模增益倍率, id_name: PARAM_SL_SMO_GAIN, id: 0x68, unit: "", val_type: FLD_F32, default: 1.0 }
+  - { field: sl_verified, name: 无感静止自检通过, id_name: PARAM_SL_VERIFIED, id: 0x6C, unit: "", val_type: FLD_U8, default: 0, read_only: true }
+  - { field: profile_0, name: 参数代号片段1, id_name: PARAM_PROFILE_0, id: 0x69, unit: "", val_type: FLD_U32, default: 0 }
+  - { field: profile_1, name: 参数代号片段2, id_name: PARAM_PROFILE_1, id: 0x6A, unit: "", val_type: FLD_U32, default: 0 }
+  - { field: profile_2, name: 参数代号片段3, id_name: PARAM_PROFILE_2, id: 0x6B, unit: "", val_type: FLD_U32, default: 0 }
