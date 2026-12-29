@@ -78,7 +78,7 @@ class UsbConnectionTests(unittest.TestCase):
     def test_speed_test_disconnect_releases_first(self):
         self.connect()
         self.service.release_on_close = True
-        self.service.disconnect()
+        self.service.disconnect_port()
         self.assertEqual([c.args[0] for c in self.transport.write.call_args_list], [
             build_usb_packet(CmdId.CMD_DISABLE, b""), build_usb_packet(CmdId.CMD_CONNECT, b"\x00")])
         self.assertFalse(self.service.release_on_close)
@@ -90,7 +90,7 @@ class UsbConnectionTests(unittest.TestCase):
         self.service.connected.emit.assert_called_once_with(self.entry)
         self.assertEqual(self.service._send_queue.get_nowait(), (int(CmdId.CMD_CONNECT), b'\x01'))
         self.assertTrue(self.service._send_queue.empty())
-        self.service.disconnect()
+        self.service.disconnect_port()
         self.transport.write.assert_called_once_with(build_usb_packet(CmdId.CMD_CONNECT, b'\x00'))
         self.transport.close.assert_called_once()
         self.assertIsNone(self.service._usb)
@@ -173,7 +173,7 @@ class UsbConnectionTests(unittest.TestCase):
         self.service._buffer.extend(packet)
         self.service._parse_buffer()
         self.service.frame_received.emit.assert_called_once_with(2, b'abc')
-        self.service.disconnect()
+        self.service.disconnect_port()
         serial.Serial.return_value.close.assert_called_once()
 
 

@@ -16,63 +16,63 @@ FieldValueType = eFieldValueType
 class Pidx:
     PARAM_MOTOR_TYPE = 1  # 电机类型
     PARAM_MOTOR_POLEPAIRS = 2  # 极对数
-    PARAM_MOTOR_KV = 3  # 电机KV值
+    PARAM_MOTOR_KV = 3  # 电机 KV 值
     PARAM_MOTOR_RATED_CURRENT = 4  # 额定电流
-    PARAM_MOTOR_RS = 5  # 定子电阻(Rs)
-    PARAM_MOTOR_LD = 6  # d轴电感(Ld)
-    PARAM_MOTOR_LQ = 7  # q轴电感(Lq)
-    PARAM_MOTOR_PSIF = 8  # 永磁体磁链(λ)
-    PARAM_MOTOR_KE = 9  # 转矩常数(Kt)
-    PARAM_MOTOR_J = 10  # 转动惯量(J)
-    PARAM_MOTOR_B = 11  # 粘滞摩擦系数(B)
+    PARAM_MOTOR_RS = 5  # 定子电阻（Rs）
+    PARAM_MOTOR_LD = 6  # d 轴电感（Ld）
+    PARAM_MOTOR_LQ = 7  # q 轴电感（Lq）
+    PARAM_MOTOR_PSIF = 8  # 永磁体磁链（λ）
+    PARAM_MOTOR_KE = 9  # 转矩常数（Kt）
+    PARAM_MOTOR_J = 10  # 转动惯量（J）
+    PARAM_MOTOR_B = 11  # 粘滞摩擦系数（B）
     PARAM_CLBW_COEF = 12  # 电流环带宽系数
-    PARAM_DCLBW = 13  # d轴电流环带宽
-    PARAM_DCLKP = 14  # d轴电流环Kp
-    PARAM_DCLKI = 15  # d轴电流环Ki
-    PARAM_QCLBW = 16  # q轴电流环带宽
-    PARAM_QCLKP = 17  # q轴电流环Kp
-    PARAM_QCLKI = 18  # q轴电流环Ki
+    PARAM_DCLBW = 13  # d 轴电流环带宽
+    PARAM_DCLKP = 14  # d 轴电流环 Kp
+    PARAM_DCLKI = 15  # d 轴电流环 Ki
+    PARAM_QCLBW = 16  # q 轴电流环带宽
+    PARAM_QCLKP = 17  # q 轴电流环 Kp
+    PARAM_QCLKI = 18  # q 轴电流环 Ki
     PARAM_CFALPHA = 19  # 电流滤波系数
     PARAM_SENSORLESS = 20  # 无感观测
     PARAM_ROTOR_ENC = 21  # 转子编码器
     PARAM_ABS_POS_ENC = 22  # 绝对位置编码器
     PARAM_THETA_OFFSET = 23  # 角度偏移
     PARAM_POSITIVE_DIR = 24  # 方向反转
-    PARAM_HFI_SMO_THRESHOLD = 25  # HFI/SMO切换下限
-    PARAM_ABI_COUNT = 34  # ABI编码器线数
-    PARAM_ABI_FILTER = 35  # 滤波系数
-    PARAM_ABI_INDEX = 36  # abi编码器有无 I输入
-    PARAM_SIN_AMP = 37  # SIN幅值
-    PARAM_COS_AMP = 38  # COS幅值
-    PARAM_SIN_OFFSET = 39  # SIN偏移
-    PARAM_COS_OFFSET = 40  # COS偏移
+    PARAM_HFI_SMO_THRESHOLD = 25  # HFI/SMO 切换下限
+    PARAM_ABI_COUNT = 34  # ABI 编码器线数
+    PARAM_ABI_FILTER = 35  # ABI 输入滤波
+    PARAM_ABI_INDEX = 36  # ABI 索引脉冲（I 相）
+    PARAM_SIN_AMP = 37  # Sin 幅值
+    PARAM_COS_AMP = 38  # Cos 幅值
+    PARAM_SIN_OFFSET = 39  # Sin 偏移
+    PARAM_COS_OFFSET = 40  # Cos 偏移
     PARAM_SINCOS_FL = 41  # 正交信号滤波系数
-    PARAM_VLKP = 43  # 速度环Kp
-    PARAM_VLKI = 44  # 速度环Ki
+    PARAM_VLKP = 43  # 速度环 Kp
+    PARAM_VLKI = 44  # 速度环 Ki
     PARAM_VELOCITY_LIMIT = 45  # 速度限制
     PARAM_POS_PIDMODE = 46  # 位置环模式
-    PARAM_PLKP = 47  # 位置环Kp
-    PARAM_PLKI = 48  # 位置环Ki
-    PARAM_PLKD = 49  # 位置环Kd
+    PARAM_PLKP = 47  # 位置环 Kp
+    PARAM_PLKI = 48  # 位置环 Ki
+    PARAM_PLKD = 49  # 位置环 Kd
     PARAM_PLALPHA = 50  # 位置环滤波系数
     PARAM_POS_LIMIT_MODE = 51  # 位置限制模式
     PARAM_POS_MIN_LIMIT = 52  # 最小位置
     PARAM_POS_MAX_LIMIT = 53  # 最大位置
-    PARAM_MIT_KP = 54  # MIT 刚度(Kp)
-    PARAM_MIT_KD = 55  # MIT 阻尼(Kd)
+    PARAM_MIT_KP = 54  # MIT 刚度（Kp）
+    PARAM_MIT_KD = 55  # MIT 阻尼（Kd）
     PARAM_MIT_KPMAX = 56  # MIT 最大刚度
     PARAM_MIT_KDMAX = 57  # MIT 最大阻尼
-    PARAM_MIT_TMAX = 58  # MIT最大扭矩
-    PARAM_FWLKP = 59  # 弱磁Kp
-    PARAM_FWLKI = 60  # 弱磁Ki
+    PARAM_MIT_TMAX = 58  # MIT 最大转矩
+    PARAM_FWLKP = 59  # 弱磁 Kp
+    PARAM_FWLKI = 60  # 弱磁 Ki
     PARAM_ACCELERATION_LIMIT = 62  # 加速度限制
     PARAM_DECELERATION_LIMIT = 63  # 减速度限制
     PARAM_UNDERVOLTAGE_THRESHOLD = 66  # 欠压阈值
     PARAM_OVERVOLTAGE_THRESHOLD = 67  # 过压阈值
     PARAM_OVERTEMP_THRESHOLD = 68  # 过温阈值
-    PARAM_CAN_RATE = 71  # CAN速率
+    PARAM_CAN_RATE = 71  # CAN 波特率
     PARAM_CAN_ID = 72  # CAN ID
-    PARAM_CAN_MODE = 73  # CAN模式
+    PARAM_CAN_MODE = 73  # CAN 反馈模式
     PARAM_FW_DUTY_THRESHOLD = 74  # 弱磁触发阈值
     PARAM_FW_CURRENT_RATIO = 75  # 弱磁电流上限比例
     PARAM_CURRENT_FEEDFORWARD = 76  # 电流环前馈
@@ -80,18 +80,18 @@ class Pidx:
     PARAM_MOTOR_MAX_CURRENT = 77  # 电机最大电流
     PARAM_SINCOS_CROSS = 78  # 正交校正系数
     PARAM_SINCOS_RATIO = 79  # 正交信号换相倍率
-    PARAM_MOTOR_RU = 81  # U相等效电阻(Ru)
-    PARAM_MOTOR_RV = 82  # V相等效电阻(Rv)
-    PARAM_MOTOR_RW = 83  # W相等效电阻(Rw)
+    PARAM_MOTOR_RU = 81  # U 相等效电阻（Ru）
+    PARAM_MOTOR_RV = 82  # V 相等效电阻（Rv）
+    PARAM_MOTOR_RW = 83  # W 相等效电阻（Rw）
     PARAM_PHASE_R_ENABLE = 84  # 三相电阻补偿
-    PARAM_BOOST_RATIO = 85  # 增磁电流比例 (0～0.1)
+    PARAM_BOOST_RATIO = 85  # 增磁电流比例
     PARAM_BOOST_FULL_SPEED = 86  # 全增磁速度
     PARAM_BOOST_EXIT_SPEED = 87  # 增磁退出速度
     PARAM_BOOST_ENABLE = 88  # 启动与低速增磁
-    PARAM_VSCHED_START = 89  # Kp调度起始速度
-    PARAM_VSCHED_END = 90  # Kp调度结束速度
-    PARAM_VSCHED_RATIO = 91  # 高速Kp比例（大于0且不超过1）
-    PARAM_VSCHED_ENABLE = 92  # 速度环Kp调度
+    PARAM_VSCHED_START = 89  # Kp 调度起始速度
+    PARAM_VSCHED_END = 90  # Kp 调度结束速度
+    PARAM_VSCHED_RATIO = 91  # 高速 Kp 比例
+    PARAM_VSCHED_ENABLE = 92  # 速度环 Kp 调度
     PARAM_RIPPLE_ORDER1 = 93  # 补偿1阶次
     PARAM_RIPPLE_COS1 = 94  # 补偿1余弦
     PARAM_RIPPLE_SIN1 = 95  # 补偿1正弦
@@ -99,14 +99,18 @@ class Pidx:
     PARAM_RIPPLE_COS2 = 97  # 补偿2余弦
     PARAM_RIPPLE_SIN2 = 98  # 补偿2正弦
     PARAM_RIPPLE_ENABLE = 99  # 低速波动补偿
-    PARAM_SL_HFI_VOLT = 100  # HFI注入电压
+    PARAM_SL_HFI_VOLT = 100  # HFI 注入电压
     PARAM_SL_POL_VOLT = 101  # 极性脉冲电压
     PARAM_SL_BLEND_RATIO = 102  # 过渡带上限倍率
-    PARAM_SL_HFI_BW = 103  # HFI跟踪增益倍率
-    PARAM_SL_SMO_GAIN = 104  # SMO滑模增益倍率
+    PARAM_SL_HFI_BW = 103  # HFI 跟踪增益倍率
+    PARAM_SL_SMO_GAIN = 104  # SMO 滑模增益倍率
+    PARAM_SL_VERIFIED = 108  # 无感静止自检通过
+    PARAM_PROFILE_0 = 105  # 参数代号片段1
+    PARAM_PROFILE_1 = 106  # 参数代号片段2
+    PARAM_PROFILE_2 = 107  # 参数代号片段3
     PARAM_ALL = 255  # 全部参数；写入时仅发送此 ID 表示应用全部已写入参数，重置时表示全部重置，不携带 value
-    NUM_OF_PARAM = 105  # PARAM总数
-PARAM_NUM = 105
+    NUM_OF_PARAM = 109  # PARAM总数
+PARAM_NUM = 109
 
 class Didx:
     DATA_CURRENT_U = 1  # U相电流
@@ -272,7 +276,7 @@ class eEncList:
     ENC_NONE = 0  # 禁用
     ENC_INT = 1  # 内置编码器
     ENC_MT6816 = 3  # MT6816 (SPI)
-    ENC_ABI = 4  # ABI编码器
+    ENC_ABI = 4  # ABI 编码器
     ENC_SINCOS = 5  # 正交 Sin/Cos 信号
     ENC_MT6835 = 6  # MT6835 (SPI)
     ENC_AS5047 = 7  # AS5047 (SPI)
@@ -286,8 +290,8 @@ class eAbiIndex:
 AbiIndex = eAbiIndex
 
 class ePosPidmode:
-    POS_PID_PVC = 0  # PVC三环级联(抗干扰)
-    POS_PID_PC = 1  # PC双环(高响应)
+    POS_PID_PVC = 0  # PVC 三环级联（抗干扰）
+    POS_PID_PC = 1  # PC 双环（高响应）
 
 PosPidmode = ePosPidmode
 
@@ -375,85 +379,96 @@ class ProtocolField:
     def __repr__(self):
         return f'ProtocolField({self.id_name})'
 
+PARAM_TOOLTIPS = {
+    Pidx.PARAM_CLBW_COEF: '范围 0～1',
+    Pidx.PARAM_CFALPHA: '范围 0～1',
+    Pidx.PARAM_SINCOS_FL: '范围 0～1',
+    Pidx.PARAM_PLALPHA: '范围 0～1',
+    Pidx.PARAM_FW_DUTY_THRESHOLD: '范围 0～1',
+    Pidx.PARAM_FW_CURRENT_RATIO: '范围 0～1',
+    Pidx.PARAM_BOOST_RATIO: '范围 0～0.1',
+    Pidx.PARAM_VSCHED_RATIO: '大于 0 且不超过 1',
+}
+
 PARAMETERS = {
     1: ProtocolField(1, 'PARAM_MOTOR_TYPE', 'motor_type', '电机类型', '', 'FLD_U8', 0, [('PMSM-永磁同步电机', 0), ('BLDC-无刷直流电机', 1)]),
     2: ProtocolField(2, 'PARAM_MOTOR_POLEPAIRS', 'motor_polepairs', '极对数', '', 'FLD_U8', 7, None),
-    3: ProtocolField(3, 'PARAM_MOTOR_KV', 'motor_kv', '电机KV值', 'rpm/V', 'FLD_F32', 550, None),
+    3: ProtocolField(3, 'PARAM_MOTOR_KV', 'motor_kv', '电机 KV 值', 'rpm/V', 'FLD_F32', 550, None),
     4: ProtocolField(4, 'PARAM_MOTOR_RATED_CURRENT', 'motor_rated_current', '额定电流', 'A', 'FLD_F32', 3, None),
-    5: ProtocolField(5, 'PARAM_MOTOR_RS', 'motor_rs', '定子电阻(Rs)', 'Ω', 'FLD_F32', 0.5, None),
-    6: ProtocolField(6, 'PARAM_MOTOR_LD', 'motor_ld', 'd轴电感(Ld)', 'H', 'FLD_F32', 4e-06, None),
-    7: ProtocolField(7, 'PARAM_MOTOR_LQ', 'motor_lq', 'q轴电感(Lq)', 'H', 'FLD_F32', 4e-06, None),
-    8: ProtocolField(8, 'PARAM_MOTOR_PSIF', 'motor_psif', '永磁体磁链(λ)', 'Wb', 'FLD_F32', 0.0, None),
-    9: ProtocolField(9, 'PARAM_MOTOR_KE', 'motor_ke', '转矩常数(Kt)', 'N·m/A', 'FLD_F32', 0.0, None),
-    10: ProtocolField(10, 'PARAM_MOTOR_J', 'motor_j', '转动惯量(J)', 'kg·m²', 'FLD_F32', 0.0, None),
-    11: ProtocolField(11, 'PARAM_MOTOR_B', 'motor_b', '粘滞摩擦系数(B)', 'N·m·s/rad', 'FLD_F32', 0.0, None),
-    12: ProtocolField(12, 'PARAM_CLBW_COEF', 'clbw_coef', '电流环带宽系数', '0~1', 'FLD_F32', 0.5, None),
-    13: ProtocolField(13, 'PARAM_DCLBW', 'dclbw', 'd轴电流环带宽', 'rad/s', 'FLD_F32', 0.0, None),
-    14: ProtocolField(14, 'PARAM_DCLKP', 'dclkp', 'd轴电流环Kp', 'V/A', 'FLD_F32', 0.0, None),
-    15: ProtocolField(15, 'PARAM_DCLKI', 'dclki', 'd轴电流环Ki', 'V/(A·s)', 'FLD_F32', 0.0, None),
-    16: ProtocolField(16, 'PARAM_QCLBW', 'qclbw', 'q轴电流环带宽', 'rad/s', 'FLD_F32', 0.0, None),
-    17: ProtocolField(17, 'PARAM_QCLKP', 'qclkp', 'q轴电流环Kp', 'V/A', 'FLD_F32', 0.0, None),
-    18: ProtocolField(18, 'PARAM_QCLKI', 'qclki', 'q轴电流环Ki', 'V/(A·s)', 'FLD_F32', 0.0, None),
-    19: ProtocolField(19, 'PARAM_CFALPHA', 'cfalpha', '电流滤波系数', '0~1', 'FLD_F32', 0.5, None),
+    5: ProtocolField(5, 'PARAM_MOTOR_RS', 'motor_rs', '定子电阻（Rs）', 'Ω', 'FLD_F32', 0.5, None),
+    6: ProtocolField(6, 'PARAM_MOTOR_LD', 'motor_ld', 'd 轴电感（Ld）', 'H', 'FLD_F32', 4e-06, None),
+    7: ProtocolField(7, 'PARAM_MOTOR_LQ', 'motor_lq', 'q 轴电感（Lq）', 'H', 'FLD_F32', 4e-06, None),
+    8: ProtocolField(8, 'PARAM_MOTOR_PSIF', 'motor_psif', '永磁体磁链（λ）', 'Wb', 'FLD_F32', 0.0, None),
+    9: ProtocolField(9, 'PARAM_MOTOR_KE', 'motor_ke', '转矩常数（Kt）', 'N·m/A', 'FLD_F32', 0.0, None),
+    10: ProtocolField(10, 'PARAM_MOTOR_J', 'motor_j', '转动惯量（J）', 'kg·m²', 'FLD_F32', 0.0, None),
+    11: ProtocolField(11, 'PARAM_MOTOR_B', 'motor_b', '粘滞摩擦系数（B）', 'N·m·s/rad', 'FLD_F32', 0.0, None),
+    12: ProtocolField(12, 'PARAM_CLBW_COEF', 'clbw_coef', '电流环带宽系数', '', 'FLD_F32', 0.5, None),
+    13: ProtocolField(13, 'PARAM_DCLBW', 'dclbw', 'd 轴电流环带宽', 'rad/s', 'FLD_F32', 0.0, None),
+    14: ProtocolField(14, 'PARAM_DCLKP', 'dclkp', 'd 轴电流环 Kp', 'V/A', 'FLD_F32', 0.0, None),
+    15: ProtocolField(15, 'PARAM_DCLKI', 'dclki', 'd 轴电流环 Ki', 'V/(A·s)', 'FLD_F32', 0.0, None),
+    16: ProtocolField(16, 'PARAM_QCLBW', 'qclbw', 'q 轴电流环带宽', 'rad/s', 'FLD_F32', 0.0, None),
+    17: ProtocolField(17, 'PARAM_QCLKP', 'qclkp', 'q 轴电流环 Kp', 'V/A', 'FLD_F32', 0.0, None),
+    18: ProtocolField(18, 'PARAM_QCLKI', 'qclki', 'q 轴电流环 Ki', 'V/(A·s)', 'FLD_F32', 0.0, None),
+    19: ProtocolField(19, 'PARAM_CFALPHA', 'cfalpha', '电流滤波系数', '', 'FLD_F32', 0.5, None),
     20: ProtocolField(20, 'PARAM_SENSORLESS', 'sensorless', '无感观测', '', 'FLD_U8', 0, [('禁用', 0), ('HFI+SMO', 1)]),
-    21: ProtocolField(21, 'PARAM_ROTOR_ENC', 'rotor_enc', '转子编码器', '', 'FLD_U8', 3, [('禁用', 0), ('内置编码器', 1), ('MT6816 (SPI)', 3), ('ABI编码器', 4), ('正交 Sin/Cos 信号', 5), ('MT6835 (SPI)', 6), ('AS5047 (SPI)', 7)]),
-    22: ProtocolField(22, 'PARAM_ABS_POS_ENC', 'abs_pos_enc', '绝对位置编码器', '', 'FLD_U8', 0, [('禁用', 0), ('内置编码器', 1), ('MT6816 (SPI)', 3), ('ABI编码器', 4), ('正交 Sin/Cos 信号', 5), ('MT6835 (SPI)', 6), ('AS5047 (SPI)', 7)]),
+    21: ProtocolField(21, 'PARAM_ROTOR_ENC', 'rotor_enc', '转子编码器', '', 'FLD_U8', 3, [('禁用', 0), ('内置编码器', 1), ('MT6816 (SPI)', 3), ('ABI 编码器', 4), ('正交 Sin/Cos 信号', 5), ('MT6835 (SPI)', 6), ('AS5047 (SPI)', 7)]),
+    22: ProtocolField(22, 'PARAM_ABS_POS_ENC', 'abs_pos_enc', '绝对位置编码器', '', 'FLD_U8', 0, [('禁用', 0), ('内置编码器', 1), ('MT6816 (SPI)', 3), ('ABI 编码器', 4), ('正交 Sin/Cos 信号', 5), ('MT6835 (SPI)', 6), ('AS5047 (SPI)', 7)]),
     23: ProtocolField(23, 'PARAM_THETA_OFFSET', 'theta_offset', '角度偏移', 'rad', 'FLD_F32', 0.0, None),
     24: ProtocolField(24, 'PARAM_POSITIVE_DIR', 'positive_dir', '方向反转', '', 'FLD_BOOL', False, None),
-    25: ProtocolField(25, 'PARAM_HFI_SMO_THRESHOLD', 'hfi_smo_threshold', 'HFI/SMO切换下限', 'rad/s', 'FLD_F32', 20.0, None),
-    34: ProtocolField(34, 'PARAM_ABI_COUNT', 'abi_count', 'ABI编码器线数', 'counts/rev', 'FLD_U16', 8192, None),
-    35: ProtocolField(35, 'PARAM_ABI_FILTER', 'abi_filter', '滤波系数', '', 'FLD_F32', 0.5, None),
-    36: ProtocolField(36, 'PARAM_ABI_INDEX', 'abi_index', 'abi编码器有无 I输入', '', 'FLD_U8', 0, [('无', 0), ('有', 1)]),
-    37: ProtocolField(37, 'PARAM_SIN_AMP', 'sin_amp', 'SIN幅值', 'V', 'FLD_F32', 1.0, None),
-    38: ProtocolField(38, 'PARAM_COS_AMP', 'cos_amp', 'COS幅值', 'V', 'FLD_F32', 1.0, None),
-    39: ProtocolField(39, 'PARAM_SIN_OFFSET', 'sin_offset', 'SIN偏移', 'V', 'FLD_F32', 1.2, None),
-    40: ProtocolField(40, 'PARAM_COS_OFFSET', 'cos_offset', 'COS偏移', 'V', 'FLD_F32', 1.2, None),
-    41: ProtocolField(41, 'PARAM_SINCOS_FL', 'sincos_fl', '正交信号滤波系数', '0~1', 'FLD_F32', 0.5, None),
-    43: ProtocolField(43, 'PARAM_VLKP', 'vlkp', '速度环Kp', '', 'FLD_F32', 0.0, None),
-    44: ProtocolField(44, 'PARAM_VLKI', 'vlki', '速度环Ki', '', 'FLD_F32', 0.0, None),
+    25: ProtocolField(25, 'PARAM_HFI_SMO_THRESHOLD', 'hfi_smo_threshold', 'HFI/SMO 切换下限', 'rad/s', 'FLD_F32', 20.0, None),
+    34: ProtocolField(34, 'PARAM_ABI_COUNT', 'abi_count', 'ABI 编码器线数', 'counts/rev', 'FLD_U16', 8192, None),
+    35: ProtocolField(35, 'PARAM_ABI_FILTER', 'abi_filter', 'ABI 输入滤波', '', 'FLD_F32', 0.5, None),
+    36: ProtocolField(36, 'PARAM_ABI_INDEX', 'abi_index', 'ABI 索引脉冲（I 相）', '', 'FLD_U8', 0, [('无', 0), ('有', 1)]),
+    37: ProtocolField(37, 'PARAM_SIN_AMP', 'sin_amp', 'Sin 幅值', 'V', 'FLD_F32', 1.0, None),
+    38: ProtocolField(38, 'PARAM_COS_AMP', 'cos_amp', 'Cos 幅值', 'V', 'FLD_F32', 1.0, None),
+    39: ProtocolField(39, 'PARAM_SIN_OFFSET', 'sin_offset', 'Sin 偏移', 'V', 'FLD_F32', 1.2, None),
+    40: ProtocolField(40, 'PARAM_COS_OFFSET', 'cos_offset', 'Cos 偏移', 'V', 'FLD_F32', 1.2, None),
+    41: ProtocolField(41, 'PARAM_SINCOS_FL', 'sincos_fl', '正交信号滤波系数', '', 'FLD_F32', 0.5, None),
+    43: ProtocolField(43, 'PARAM_VLKP', 'vlkp', '速度环 Kp', '', 'FLD_F32', 0.0, None),
+    44: ProtocolField(44, 'PARAM_VLKI', 'vlki', '速度环 Ki', '', 'FLD_F32', 0.0, None),
     45: ProtocolField(45, 'PARAM_VELOCITY_LIMIT', 'velocity_limit', '速度限制', 'rad/s', 'FLD_F32', 500, None),
-    46: ProtocolField(46, 'PARAM_POS_PIDMODE', 'pos_pidmode', '位置环模式', '', 'FLD_U8', 0, [('PVC三环级联(抗干扰)', 0), ('PC双环(高响应)', 1)]),
-    47: ProtocolField(47, 'PARAM_PLKP', 'plkp', '位置环Kp', '1/s', 'FLD_F32', 0.0, None),
-    48: ProtocolField(48, 'PARAM_PLKI', 'plki', '位置环Ki', '1/s²', 'FLD_F32', 0.0, None),
-    49: ProtocolField(49, 'PARAM_PLKD', 'plkd', '位置环Kd', '', 'FLD_F32', 0.0, None),
-    50: ProtocolField(50, 'PARAM_PLALPHA', 'plalpha', '位置环滤波系数', '0~1', 'FLD_F32', 0.5, None),
+    46: ProtocolField(46, 'PARAM_POS_PIDMODE', 'pos_pidmode', '位置环模式', '', 'FLD_U8', 0, [('PVC 三环级联（抗干扰）', 0), ('PC 双环（高响应）', 1)]),
+    47: ProtocolField(47, 'PARAM_PLKP', 'plkp', '位置环 Kp', '1/s', 'FLD_F32', 0.0, None),
+    48: ProtocolField(48, 'PARAM_PLKI', 'plki', '位置环 Ki', '1/s²', 'FLD_F32', 0.0, None),
+    49: ProtocolField(49, 'PARAM_PLKD', 'plkd', '位置环 Kd', '', 'FLD_F32', 0.0, None),
+    50: ProtocolField(50, 'PARAM_PLALPHA', 'plalpha', '位置环滤波系数', '', 'FLD_F32', 0.5, None),
     51: ProtocolField(51, 'PARAM_POS_LIMIT_MODE', 'pos_limit_mode', '位置限制模式', '', 'FLD_U8', 0, [('禁用', 0), ('最小位置限制', 1), ('最大位置限制', 2), ('双端位置限制', 3)]),
     52: ProtocolField(52, 'PARAM_POS_MIN_LIMIT', 'pos_min_limit', '最小位置', 'rad', 'FLD_F32', -15000, None),
     53: ProtocolField(53, 'PARAM_POS_MAX_LIMIT', 'pos_max_limit', '最大位置', 'rad', 'FLD_F32', 15000, None),
-    54: ProtocolField(54, 'PARAM_MIT_KP', 'mit_kp', 'MIT 刚度(Kp)', 'N·m/rad', 'FLD_F32', 0.0, None),
-    55: ProtocolField(55, 'PARAM_MIT_KD', 'mit_kd', 'MIT 阻尼(Kd)', 'N·m·s/rad', 'FLD_F32', 0.0, None),
+    54: ProtocolField(54, 'PARAM_MIT_KP', 'mit_kp', 'MIT 刚度（Kp）', 'N·m/rad', 'FLD_F32', 0.0, None),
+    55: ProtocolField(55, 'PARAM_MIT_KD', 'mit_kd', 'MIT 阻尼（Kd）', 'N·m·s/rad', 'FLD_F32', 0.0, None),
     56: ProtocolField(56, 'PARAM_MIT_KPMAX', 'mit_kpmax', 'MIT 最大刚度', 'N·m/rad', 'FLD_F32', 0.0, None),
     57: ProtocolField(57, 'PARAM_MIT_KDMAX', 'mit_kdmax', 'MIT 最大阻尼', 'N·m·s/rad', 'FLD_F32', 0.0, None),
-    58: ProtocolField(58, 'PARAM_MIT_TMAX', 'mit_tmax', 'MIT最大扭矩', 'N·m', 'FLD_F32', 0.0, None),
-    59: ProtocolField(59, 'PARAM_FWLKP', 'fwlkp', '弱磁Kp', '', 'FLD_F32', 0.0, None),
-    60: ProtocolField(60, 'PARAM_FWLKI', 'fwlki', '弱磁Ki', '', 'FLD_F32', 0.0, None),
+    58: ProtocolField(58, 'PARAM_MIT_TMAX', 'mit_tmax', 'MIT 最大转矩', 'N·m', 'FLD_F32', 0.0, None),
+    59: ProtocolField(59, 'PARAM_FWLKP', 'fwlkp', '弱磁 Kp', '', 'FLD_F32', 0.0, None),
+    60: ProtocolField(60, 'PARAM_FWLKI', 'fwlki', '弱磁 Ki', '', 'FLD_F32', 0.0, None),
     62: ProtocolField(62, 'PARAM_ACCELERATION_LIMIT', 'acceleration_limit', '加速度限制', 'rad/s²', 'FLD_F32', 0.0, None),
     63: ProtocolField(63, 'PARAM_DECELERATION_LIMIT', 'deceleration_limit', '减速度限制', 'rad/s²', 'FLD_F32', 0.0, None),
     66: ProtocolField(66, 'PARAM_UNDERVOLTAGE_THRESHOLD', 'undervoltage_threshold', '欠压阈值', 'V', 'FLD_F32', 12.0, None),
     67: ProtocolField(67, 'PARAM_OVERVOLTAGE_THRESHOLD', 'overvoltage_threshold', '过压阈值', 'V', 'FLD_F32', 25.2, None),
     68: ProtocolField(68, 'PARAM_OVERTEMP_THRESHOLD', 'overtemp_threshold', '过温阈值', '℃', 'FLD_F32', 80, None),
-    71: ProtocolField(71, 'PARAM_CAN_RATE', 'can_rate', 'CAN速率', '', 'FLD_U8', 0, [('1Mbps', 0), ('500Kbps', 1)]),
+    71: ProtocolField(71, 'PARAM_CAN_RATE', 'can_rate', 'CAN 波特率', '', 'FLD_U8', 0, [('1Mbps', 0), ('500Kbps', 1)]),
     72: ProtocolField(72, 'PARAM_CAN_ID', 'can_id', 'CAN ID', '', 'FLD_U32', 1, None),
-    73: ProtocolField(73, 'PARAM_CAN_MODE', 'can_mode', 'CAN模式', '', 'FLD_U8', 0, [('静默模式', 0), ('响应模式', 1), ('状态反馈模式', 2)]),
-    74: ProtocolField(74, 'PARAM_FW_DUTY_THRESHOLD', 'fw_duty_threshold', '弱磁触发阈值', '0~1', 'FLD_F32', 0.95, None),
-    75: ProtocolField(75, 'PARAM_FW_CURRENT_RATIO', 'fw_current_ratio', '弱磁电流上限比例', '0~1', 'FLD_F32', 1.0, None),
+    73: ProtocolField(73, 'PARAM_CAN_MODE', 'can_mode', 'CAN 反馈模式', '', 'FLD_U8', 0, [('静默模式', 0), ('响应模式', 1), ('状态反馈模式', 2)]),
+    74: ProtocolField(74, 'PARAM_FW_DUTY_THRESHOLD', 'fw_duty_threshold', '弱磁触发阈值', '', 'FLD_F32', 0.95, None),
+    75: ProtocolField(75, 'PARAM_FW_CURRENT_RATIO', 'fw_current_ratio', '弱磁电流上限比例', '', 'FLD_F32', 1.0, None),
     76: ProtocolField(76, 'PARAM_CURRENT_FEEDFORWARD', 'current_feedforward', '电流环前馈', '', 'FLD_U8', 0, [('关闭', 0), ('电感解耦', 1), ('电感解耦和反电势', 2)]),
     80: ProtocolField(80, 'PARAM_FW_ENABLE', 'fw_enable', '启用弱磁', '', 'FLD_BOOL', False, None),
     77: ProtocolField(77, 'PARAM_MOTOR_MAX_CURRENT', 'motor_max_current', '电机最大电流', 'A', 'FLD_F32', 3.3, None),
     78: ProtocolField(78, 'PARAM_SINCOS_CROSS', 'sincos_cross', '正交校正系数', '', 'FLD_F32', 2.0, None),
     79: ProtocolField(79, 'PARAM_SINCOS_RATIO', 'sincos_ratio', '正交信号换相倍率', '', 'FLD_U8', 1, None),
-    81: ProtocolField(81, 'PARAM_MOTOR_RU', 'motor_ru', 'U相等效电阻(Ru)', 'Ω', 'FLD_F32', 0.0, None),
-    82: ProtocolField(82, 'PARAM_MOTOR_RV', 'motor_rv', 'V相等效电阻(Rv)', 'Ω', 'FLD_F32', 0.0, None),
-    83: ProtocolField(83, 'PARAM_MOTOR_RW', 'motor_rw', 'W相等效电阻(Rw)', 'Ω', 'FLD_F32', 0.0, None),
+    81: ProtocolField(81, 'PARAM_MOTOR_RU', 'motor_ru', 'U 相等效电阻（Ru）', 'Ω', 'FLD_F32', 0.0, None),
+    82: ProtocolField(82, 'PARAM_MOTOR_RV', 'motor_rv', 'V 相等效电阻（Rv）', 'Ω', 'FLD_F32', 0.0, None),
+    83: ProtocolField(83, 'PARAM_MOTOR_RW', 'motor_rw', 'W 相等效电阻（Rw）', 'Ω', 'FLD_F32', 0.0, None),
     84: ProtocolField(84, 'PARAM_PHASE_R_ENABLE', 'phase_r_enable', '三相电阻补偿', '', 'FLD_BOOL', False, None),
-    85: ProtocolField(85, 'PARAM_BOOST_RATIO', 'boost_ratio', '增磁电流比例 (0～0.1)', '', 'FLD_F32', 0.1, None),
+    85: ProtocolField(85, 'PARAM_BOOST_RATIO', 'boost_ratio', '增磁电流比例', '', 'FLD_F32', 0.1, None),
     86: ProtocolField(86, 'PARAM_BOOST_FULL_SPEED', 'boost_full_speed', '全增磁速度', 'rad/s', 'FLD_F32', 10.0, None),
     87: ProtocolField(87, 'PARAM_BOOST_EXIT_SPEED', 'boost_exit_speed', '增磁退出速度', 'rad/s', 'FLD_F32', 30.0, None),
     88: ProtocolField(88, 'PARAM_BOOST_ENABLE', 'boost_enable', '启动与低速增磁', '', 'FLD_BOOL', False, None),
-    89: ProtocolField(89, 'PARAM_VSCHED_START', 'vsched_start', 'Kp调度起始速度', 'rad/s', 'FLD_F32', 5.0, None),
-    90: ProtocolField(90, 'PARAM_VSCHED_END', 'vsched_end', 'Kp调度结束速度', 'rad/s', 'FLD_F32', 10.0, None),
-    91: ProtocolField(91, 'PARAM_VSCHED_RATIO', 'vsched_ratio', '高速Kp比例（大于0且不超过1）', '', 'FLD_F32', 0.6666667, None),
-    92: ProtocolField(92, 'PARAM_VSCHED_ENABLE', 'vsched_enable', '速度环Kp调度', '', 'FLD_BOOL', False, None),
+    89: ProtocolField(89, 'PARAM_VSCHED_START', 'vsched_start', 'Kp 调度起始速度', 'rad/s', 'FLD_F32', 5.0, None),
+    90: ProtocolField(90, 'PARAM_VSCHED_END', 'vsched_end', 'Kp 调度结束速度', 'rad/s', 'FLD_F32', 10.0, None),
+    91: ProtocolField(91, 'PARAM_VSCHED_RATIO', 'vsched_ratio', '高速 Kp 比例', '', 'FLD_F32', 0.6666667, None),
+    92: ProtocolField(92, 'PARAM_VSCHED_ENABLE', 'vsched_enable', '速度环 Kp 调度', '', 'FLD_BOOL', False, None),
     93: ProtocolField(93, 'PARAM_RIPPLE_ORDER1', 'ripple_order1', '补偿1阶次', '', 'FLD_U8', 0, None),
     94: ProtocolField(94, 'PARAM_RIPPLE_COS1', 'ripple_cos1', '补偿1余弦', 'mA', 'FLD_I16', 0, None),
     95: ProtocolField(95, 'PARAM_RIPPLE_SIN1', 'ripple_sin1', '补偿1正弦', 'mA', 'FLD_I16', 0, None),
@@ -461,11 +476,15 @@ PARAMETERS = {
     97: ProtocolField(97, 'PARAM_RIPPLE_COS2', 'ripple_cos2', '补偿2余弦', 'mA', 'FLD_I16', 0, None),
     98: ProtocolField(98, 'PARAM_RIPPLE_SIN2', 'ripple_sin2', '补偿2正弦', 'mA', 'FLD_I16', 0, None),
     99: ProtocolField(99, 'PARAM_RIPPLE_ENABLE', 'ripple_enable', '低速波动补偿', '', 'FLD_BOOL', False, None),
-    100: ProtocolField(100, 'PARAM_SL_HFI_VOLT', 'sl_hfi_volt', 'HFI注入电压', 'V', 'FLD_F32', 0.8, None),
+    100: ProtocolField(100, 'PARAM_SL_HFI_VOLT', 'sl_hfi_volt', 'HFI 注入电压', 'V', 'FLD_F32', 0.8, None),
     101: ProtocolField(101, 'PARAM_SL_POL_VOLT', 'sl_pol_volt', '极性脉冲电压', 'V', 'FLD_F32', 1.1, None),
     102: ProtocolField(102, 'PARAM_SL_BLEND_RATIO', 'sl_blend_ratio', '过渡带上限倍率', '', 'FLD_F32', 1.75, None),
-    103: ProtocolField(103, 'PARAM_SL_HFI_BW', 'sl_hfi_bw', 'HFI跟踪增益倍率', '', 'FLD_F32', 1.0, None),
-    104: ProtocolField(104, 'PARAM_SL_SMO_GAIN', 'sl_smo_gain', 'SMO滑模增益倍率', '', 'FLD_F32', 1.0, None),
+    103: ProtocolField(103, 'PARAM_SL_HFI_BW', 'sl_hfi_bw', 'HFI 跟踪增益倍率', '', 'FLD_F32', 1.0, None),
+    104: ProtocolField(104, 'PARAM_SL_SMO_GAIN', 'sl_smo_gain', 'SMO 滑模增益倍率', '', 'FLD_F32', 1.0, None),
+    108: ProtocolField(108, 'PARAM_SL_VERIFIED', 'sl_verified', '无感静止自检通过', '', 'FLD_U8', 0, None),
+    105: ProtocolField(105, 'PARAM_PROFILE_0', 'profile_0', '参数代号片段1', '', 'FLD_U32', 0, None),
+    106: ProtocolField(106, 'PARAM_PROFILE_1', 'profile_1', '参数代号片段2', '', 'FLD_U32', 0, None),
+    107: ProtocolField(107, 'PARAM_PROFILE_2', 'profile_2', '参数代号片段3', '', 'FLD_U32', 0, None),
 }
 PARAM_BY_NAME = {field.id_name: field for field in PARAMETERS.values()}
 
@@ -550,3 +569,31 @@ FRAME = {name: {'id': value, 'comment': ''} for name, value in vars(UartFrame).i
 CMD_TARGETS = {}
 MAX_PAYLOAD = 128
 SCHEMA_VERSION = 1
+
+# 此文件由 protocol/gen_protocol.py 自动生成，请勿手动修改
+PARAM_PROBE = (Pidx.PARAM_SL_HFI_VOLT, Pidx.PARAM_SL_POL_VOLT, Pidx.PARAM_SL_HFI_BW,)
+PARAM_PROFILE = (Pidx.PARAM_PROFILE_0, Pidx.PARAM_PROFILE_1, Pidx.PARAM_PROFILE_2,)
+PARAM_PLANT = (Pidx.PARAM_MOTOR_RS, Pidx.PARAM_MOTOR_LD, Pidx.PARAM_MOTOR_LQ,)
+PARAM_BANDWIDTH = (Pidx.PARAM_CLBW_COEF, Pidx.PARAM_DCLBW, Pidx.PARAM_QCLBW,)
+PARAM_ENCODER = (Pidx.PARAM_ROTOR_ENC,)
+PARAM_COORDINATES = (Pidx.PARAM_MOTOR_POLEPAIRS, Pidx.PARAM_THETA_OFFSET, Pidx.PARAM_POSITIVE_DIR, Pidx.PARAM_SENSORLESS, Pidx.PARAM_SINCOS_RATIO,)
+PARAM_ELLIPSE = (Pidx.PARAM_SIN_AMP, Pidx.PARAM_COS_AMP, Pidx.PARAM_SIN_OFFSET, Pidx.PARAM_COS_OFFSET, Pidx.PARAM_SINCOS_CROSS,)
+PARAM_PROTECTION = (Pidx.PARAM_MOTOR_RATED_CURRENT, Pidx.PARAM_MOTOR_MAX_CURRENT, Pidx.PARAM_UNDERVOLTAGE_THRESHOLD, Pidx.PARAM_OVERVOLTAGE_THRESHOLD, Pidx.PARAM_OVERTEMP_THRESHOLD,)
+PARAM_RESTART = (Pidx.PARAM_CAN_RATE, Pidx.PARAM_CAN_ID,)
+PARAM_LIVE_REPLY = (Pidx.PARAM_CAN_MODE,)
+PARAM_RESERVED = (Pidx.PARAM_ABI_COUNT, Pidx.PARAM_ABI_FILTER, Pidx.PARAM_ABI_INDEX, Pidx.PARAM_ABS_POS_ENC,)
+SCOPE_BASIC = (Didx.DATA_CURRENT, Didx.DATA_CURRENT_REF, Didx.DATA_VELOCITY, Didx.DATA_VELOCITY_REF, Didx.DATA_POSITION, Didx.DATA_POSITION_REF, Didx.DATA_DUTY, Didx.DATA_VBUS,)
+SCOPE_DIAGNOSTIC = (Didx.DATA_CURRENT_U, Didx.DATA_CURRENT_V, Didx.DATA_CURRENT_W, Didx.DATA_CURRENT_D, Didx.DATA_CURRENT_Q, Didx.DATA_CURRENT_D_REF, Didx.DATA_CURRENT_Q_REF, Didx.DATA_THETA_ELEC, Didx.DATA_THETA_MECH, Didx.DATA_MOTOR_STATE, Didx.DATA_FAULT, Didx.DATA_DRIVER_TEMP, Didx.DATA_VOLTAGE_D, Didx.DATA_VOLTAGE_Q, Didx.DATA_VOLTAGE_USE, Didx.DATA_CURRENT_SATURATED, Didx.DATA_LIMIT_FLAGS, Didx.DATA_ENC_ERROR, Didx.DATA_SIN_RAW, Didx.DATA_COS_RAW, Didx.DATA_SIN_NORM, Didx.DATA_COS_NORM, Didx.DATA_SINCOS_ANGLE, Didx.DATA_SL_THETA_HFI, Didx.DATA_SL_THETA_SMO, Didx.DATA_SL_OMEGA, Didx.DATA_SL_ALPHA, Didx.DATA_SL_STAGE, Didx.DATA_SL_FAULT, Didx.DATA_SL_POL_DELTA,)
+PARAM_INTERNAL = frozenset([Pidx.PARAM_MOTOR_TYPE, Pidx.PARAM_MOTOR_KV, Pidx.PARAM_CFALPHA, Pidx.PARAM_FWLKP, Pidx.PARAM_FWLKI, Pidx.PARAM_BOOST_FULL_SPEED, Pidx.PARAM_BOOST_EXIT_SPEED])
+PARAM_DERIVED = frozenset([Pidx.PARAM_DCLKP, Pidx.PARAM_DCLKI, Pidx.PARAM_QCLKP, Pidx.PARAM_QCLKI])
+PARAM_CALIBRATION = frozenset([Pidx.PARAM_MOTOR_RU, Pidx.PARAM_MOTOR_RV, Pidx.PARAM_MOTOR_RW, Pidx.PARAM_MOTOR_J, Pidx.PARAM_MOTOR_B, Pidx.PARAM_SIN_AMP, Pidx.PARAM_COS_AMP, Pidx.PARAM_SIN_OFFSET, Pidx.PARAM_COS_OFFSET, Pidx.PARAM_SINCOS_CROSS, Pidx.PARAM_SINCOS_RATIO, Pidx.PARAM_SINCOS_FL, Pidx.PARAM_SL_HFI_VOLT, Pidx.PARAM_SL_POL_VOLT, Pidx.PARAM_RIPPLE_ORDER1, Pidx.PARAM_RIPPLE_COS1, Pidx.PARAM_RIPPLE_SIN1, Pidx.PARAM_RIPPLE_ORDER2, Pidx.PARAM_RIPPLE_COS2, Pidx.PARAM_RIPPLE_SIN2])
+PARAM_IDENTITY = frozenset([Pidx.PARAM_PROFILE_0, Pidx.PARAM_PROFILE_1, Pidx.PARAM_PROFILE_2])
+PARAM_DIAGNOSTIC = frozenset([Pidx.PARAM_SL_VERIFIED])
+PARAM_READ_ONLY = frozenset([Pidx.PARAM_SL_VERIFIED])
+OBS_REPLY_STATUS = 0
+OBS_REPLY_RESULT = 1
+OBS_REPLY_ROTOR_ENC = 2
+OBS_REPLY_CONFIGURED_POLES = 3
+OBS_REPLY_FITTED_POLES = 4
+OBS_REPLY_SL_OK = 5
+OBS_REPLY_SIZE = 6

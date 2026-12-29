@@ -1,4 +1,6 @@
 """同屏显示波形与手动控制，不连接设备。"""
+from app.xmdr_icons import IconButton
+from app.design_tokens import style
 
 from collections import deque
 from app import ripple
@@ -19,12 +21,10 @@ from qfluentwidgets import (
     CaptionLabel,
     StrongBodyLabel,
     CheckBox,
-    FluentIcon as FIF,
     HorizontalSeparator,
     LineEdit,
     PushButton,
     Slider,
-    ToolButton,
     VerticalSeparator,
     setCustomStyleSheet,
 )
@@ -35,24 +35,30 @@ from app.combo_box import ComboBox
 from app.ui_components import ContentPage, icon_action, preview_button
 from app.waveform_widget import CHANNEL_COLORS, CHANNEL_COUNT, WaveformWidget
 
-# Keep the customer list explicit. New protocol signals are developer-only.
-CUSTOMER_CHANNELS = (
-    Didx.DATA_CURRENT, Didx.DATA_CURRENT_REF, Didx.DATA_VELOCITY,
-    Didx.DATA_VELOCITY_REF, Didx.DATA_POSITION, Didx.DATA_POSITION_REF,
-    Didx.DATA_DUTY, Didx.DATA_VBUS,
-)
+from protocol import SCOPE_BASIC as CUSTOMER_CHANNELS, SCOPE_DIAGNOSTIC
+SCOPE_CHANNELS = CUSTOMER_CHANNELS + SCOPE_DIAGNOSTIC
 WAVE_CHANNEL_COUNT = CHANNEL_COUNT
 
 
 MODE_PAGE_MODES = (
     ("开环模式", eMotorState.MOTOR_OPENLOOP),
     ("电流模式", eMotorState.MOTOR_CURRENT_MODE),
-    ("力矩模式", eMotorState.MOTOR_CURRENT_MODE),
     ("速度模式", eMotorState.MOTOR_SPEED_MODE),
     ("位置模式", eMotorState.MOTOR_POSITION_MODE),
     ("MIT", eMotorState.MOTOR_MIT_MODE),
 )
 MODE_STACK_HEIGHT = 100
+
+
+class TargetSlider(Slider):
+    # Fluent Slider 的自绘鼠标处理不会设置 QSlider.sliderDown。
+    def mousePressEvent(self, event):
+        self.setSliderDown(True)
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self.setSliderDown(False)
+        super().mouseReleaseEvent(event)
 
 
 class TargetControl(QWidget):
@@ -82,7 +88,7 @@ class TargetControl(QWidget):
             "LineEdit { background-color: #edf4ff; border: 1px solid #9ebce8; }",
             "LineEdit { background-color: #223349; border: 1px solid #42658e; }",
         )
-        self.slider = Slider(Qt.Orientation.Horizontal)
+        self.slider = TargetSlider(Qt.Orientation.Horizontal)
         self.slider.setRange(0, 10000)
         self.slider.setAccessibleName(name + "目标滑条")
         # qfluentwidgets 的圆点是覆盖在轨道上的子控件，会吞掉按下与拖动事件：
@@ -92,16 +98,10 @@ class TargetControl(QWidget):
         if handle is not None:
             handle.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         row.addWidget(self.minimum)
-        scale = QVBoxLayout()
-        scale.setSpacing(0)
-        self.slider_value = CaptionLabel("0.00")
-        self.slider_value.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        scale.addWidget(self.slider_value)
-        scale.addWidget(self.slider)
-        row.addLayout(scale, 1)
+        row.addWidget(self.slider, 1)
         row.addWidget(self.maximum)
         row.addWidget(self.target)
-        self.send_button = icon_action(FIF.SEND, f"发送{name}目标")
+        self.send_button = icon_action("send", f"发送{name}目标")
         self.send_button.setProperty("deviceAction", True)
         self.send_button.setEnabled(False)
         row.addWidget(self.send_button)
@@ -156,7 +156,6 @@ class TargetControl(QWidget):
         self.slider.setEnabled(end != 0.0)
         if end == 0.0:
             self.target.setText("0.00")
-            self.slider_value.setText("0.00")
             self._syncing = True
             try:
                 self.slider.setValue(0)
@@ -178,7 +177,6 @@ class TargetControl(QWidget):
             return
         end = self._number(self.maximum, 0.0)
         value = end * position / 10000
-        self.slider_value.setText(f"{value:.2f}")
         self.target.blockSignals(True)
         self.target.setText(f"{value:.2f}")
         self.target.blockSignals(False)
@@ -189,7 +187,6 @@ class TargetControl(QWidget):
         if end != 0.0:
             value = max(min(value, max(0.0, end)), min(0.0, end))
         self.target.setText(f"{value:.2f}")
-        self.slider_value.setText(f"{value:.2f}")
         position = round(value / end * 10000) if end != 0.0 else 0
         # 不能 blockSignals：指示标位置靠 valueChanged 跟随。
         # 用标志位让本类跳过下发，库侧照常收到信号更新绘制。
@@ -221,19 +218,19 @@ class ControlPage(ContentPage):
         self.wave_canvas = WaveformWidget(colors=wave_colors)
         row.addWidget(self.wave_canvas, 1)
         self.channel_card = QWidget()
-        self.channel_card.setFixedWidth(244)
+        self.channel_card.setFixedWidth(192)
         channels = QVBoxLayout(self.channel_card)
         channels.setContentsMargins(0, 0, 0, 0)
         channels.setSpacing(4)
         heading = QHBoxLayout()
         self.developer_mode = CheckBox("开发者模式")
-        self.developer_mode.setToolTip("显示全部观测量，仅本次启动有效")
-        heading.addSpacing(12)
+        self.developer_mode.setToolTip("增加电流环、角度和无感诊断量，底层时序和总线统计可通过 CLI 读取")
+        heading.addStretch()
         heading.addWidget(self.developer_mode)
         heading.setSpacing(0)
         self._stream_state = "待采样"
         self.stream_status = CaptionLabel(self._stream_state)
-        heading.addWidget(self.stream_status)
+        self.stream_status.hide()
         channels.addLayout(heading)
         self.wave_ch, self.wave_badges = [], []
         self.wave_toggles, self.wave_values = [], []
@@ -258,6 +255,7 @@ class ControlPage(ContentPage):
             reading = QHBoxLayout()
             reading.addWidget(CaptionLabel(f"CH {index}"))
             value = StrongBodyLabel("--")
+            style(value, "number")
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             value.setFixedHeight(22)
@@ -266,7 +264,7 @@ class ControlPage(ContentPage):
             channel.addLayout(column, 1)
             value.setAccessibleName(f"通道 {index} 当前值")
             value.setToolTip(f"通道 {index} 当前值")
-            toggle = ToolButton(FIF.PLAY)
+            toggle = IconButton("play_one")
             toggle.setFixedSize(28, 28)
             toggle.setEnabled(False)
             toggle.setAccessibleName(f"通道 {index} 采样")
@@ -286,16 +284,19 @@ class ControlPage(ContentPage):
         self.wave_canvas.set_auto_y_scale(True)
         buttons = QHBoxLayout()
         buttons.setSpacing(6)
-        self.wave_start_all_button = preview_button("一键开始", primary=True)
-        self.wave_pause_all_button = PushButton("一键暂停")
-        self.wave_clear_button = PushButton("清空")
-        for button in (
-            self.wave_start_all_button,
-            self.wave_pause_all_button,
-            self.wave_clear_button,
+        self.wave_start_all_button = IconButton("start")
+        self.wave_pause_all_button = IconButton("pause")
+        self.wave_clear_button = IconButton("clear")
+        for button, label in (
+            (self.wave_start_all_button, "一键开始"),
+            (self.wave_pause_all_button, "一键暂停"),
+            (self.wave_clear_button, "清空波形"),
         ):
             button.setFixedHeight(32)
-            buttons.addWidget(button, 0 if button is self.wave_clear_button else 1)
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            button.setAccessibleName(label)
+            button.setToolTip(label)
+            buttons.addWidget(button, 1)
         channels.addLayout(buttons)
         row.addWidget(self.channel_card)
         content.addLayout(row, 1)
@@ -319,26 +320,34 @@ class ControlPage(ContentPage):
         # 示波数据流不直接刷界面：按 10Hz 把最新值同步到读数标签。
         self._value_timer = QTimer(self)
         self._value_timer.timeout.connect(self._refresh_wave_values)
-        self._value_timer.start(100)
+        self._value_timer.setInterval(100)
 
         content.insertWidget(1, HorizontalSeparator())
         self.control_card = QWidget()
         self.control_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         control_body = QHBoxLayout(self.control_card)
         control_body.setContentsMargins(0, 0, 0, 0)
-        control_body.setSpacing(12)
+        control_body.setSpacing(6)
 
-        self.action_buttons = [preview_button(text) for text in ("释放电机", "设置零点")]
+        self.action_buttons = [preview_button("释放电机", primary=True), preview_button("设置零点")]
         self.selectors = QStackedWidget()
         self.selectors.setFixedSize(144, 32)
         mode = QVBoxLayout()
-        mode.setSpacing(8)
+        mode.setSpacing(6)
         self.mode_combo = ComboBox()
         self.mode_combo.setAccessibleName("控制模式")
         self.mode_combo.setFixedSize(144, 32)
         mode.addWidget(self.mode_combo)
         self.enable_button = preview_button("使能", primary=True)
-        self.enable_button.setFixedSize(144, 32)
+        actions = QVBoxLayout()
+        actions.setSpacing(6)
+        for button in (self.enable_button, self.action_buttons[0]):
+            button.setFixedSize(92, 32)
+            button.setEnabled(True)
+            actions.addWidget(button)
+        actions.addStretch()
+        style(self.enable_button, "active")
+        style(self.action_buttons[0], "danger")
         self.enable_button.setAccessibleName("使能电机")
         self.enable_button.clicked.connect(lambda: self.action_requested.emit("enable", None))
         mode.addWidget(self.selectors)
@@ -348,17 +357,16 @@ class ControlPage(ContentPage):
         builders = (
             self._build_openloop_page,
             self._build_current_page,
-            self._build_torque_page,
             self._build_pid_speed_page,
             self._build_pid_position_page,
             self._build_mit_page,
         )
-        for (label, _), builder in zip(MODE_PAGE_MODES, builders):
-            self.mode_combo.addItem(label)
+        for (label, state), builder in zip(MODE_PAGE_MODES, builders):
+            self.mode_combo.addItem(label, userData=state)
             self.mode_stack.addWidget(builder())
         control_body.addWidget(self.mode_stack, 1)
         control_body.addLayout(mode)
-        control_body.addWidget(self.enable_button, 0, Qt.AlignmentFlag.AlignTop)
+        control_body.addLayout(actions)
         content.insertWidget(1, self.control_card)
 
         # 对外暴露的三个目标控件：位置 / 速度 / 电流
@@ -378,16 +386,43 @@ class ControlPage(ContentPage):
         ):
             self.bind_action(button, action)
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._refresh_wave_values()
+        self._value_timer.start()
+
+    def hideEvent(self, event):
+        self._value_timer.stop()
+        super().hideEvent(event)
+
     def _make_target(self, name, unit, endpoint, label_width=100):
         control = TargetControl(name, unit, endpoint, label_width=label_width)
         control.send_button.clicked.connect(
             lambda _=False, c=control: self._send_from_button(c)
         )
-        # 拖动滑条立即下发；_from_slider 先接上，目标值文本已同步。
-        # 程序化回写滑条期间 is_syncing 为真，跳过下发避免重复发送。
-        control.slider.valueChanged.connect(
-            lambda _position, c=control: None if c.is_syncing else self._send_target(c)
-        )
+        timer = QTimer(control)
+        timer.setSingleShot(True)
+        timer.setInterval(25)
+
+        def flush():
+            timer.stop()
+            if control.pending_target:
+                control.pending_target = False
+                self._send_target(control)
+
+        def changed(_):
+            if control.is_syncing:
+                return
+            control.pending_target = True
+            if not control.slider.isSliderDown():
+                flush()
+            elif not timer.isActive():
+                timer.start()
+
+        control.pending_target = False
+        timer.timeout.connect(flush)
+        control.slider.valueChanged.connect(changed)
+        control.slider.sliderReleased.connect(flush)
         return control
 
     def _mode_page(self, selector, *controls):
@@ -397,7 +432,7 @@ class ControlPage(ContentPage):
         row.setContentsMargins(0, 0, 0, 0)
         right = QVBoxLayout()
         right.setContentsMargins(0, 0, 0, 0)
-        right.setSpacing(8)
+        right.setSpacing(6)
         for control in controls:
             right.addWidget(control)
         right.addStretch()
@@ -439,24 +474,28 @@ class ControlPage(ContentPage):
 
     def _build_current_page(self):
         self.current_control = self._make_target("电流", "A", 10)
-        return self._mode_page(None, self.current_control)
-
-    def _build_torque_page(self):
         self.torque_control = self._make_target("力矩", "N·m", 5)
-        return self._mode_page(None, self.torque_control)
+        self.current_kind = ComboBox()
+        self.current_kind.setAccessibleName("电流模式输入")
+        self.current_kind.addItem("电流", userData=0)
+        self.current_kind.addItem("力矩", userData=1)
+        targets = QStackedWidget()
+        targets.addWidget(self.current_control)
+        targets.addWidget(self.torque_control)
+        self.current_kind.currentIndexChanged.connect(targets.setCurrentIndex)
+        return self._mode_page(self.current_kind, targets)
 
     def is_torque_mode(self):
-        return self.mode_combo.currentText() == "力矩模式"
+        return self.current_mode == eMotorState.MOTOR_CURRENT_MODE and self.current_kind.currentData() == 1
 
     def _build_pid_speed_page(self):
         self.speed_control = self._make_target("速度", "rad/s", 100)
-        tools = QHBoxLayout()
         self.speed_from = TargetControl._line_edit("起始速度", "", 76)
         self.speed_to = TargetControl._line_edit("结束速度", "", 76)
         self.speed_watch = PushButton("开始测试")
         self.speed_watch.setToolTip("收到采样后运行起速，稳定 200 ms 后切换目标，参考到达后再采 600 ms 并释放。")
         self.speed_watch.clicked.connect(self._request_speed_test)
-        self.speed_hint = CaptionLabel("先使能速度模式。测试会清空波形，依次运行两个速度，完成后自动释放。")
+        self.speed_hint = CaptionLabel()
         self.speed_hint.setMinimumWidth(0)
         self.speed_hint.setTextFormat(Qt.TextFormat.PlainText)
         self.speed_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -468,13 +507,12 @@ class ControlPage(ContentPage):
         self.speed_more.clicked.connect(self._speed_menu)
         self.speed_testing = False
         self._speed_result = ""
-        for item in (BodyLabel("起速"), self.speed_from, BodyLabel("→ 目标"),
-                     self.speed_to, CaptionLabel("rad/s"), self.speed_watch,
-                     self.speed_analysis, self.speed_more):
-            tools.addWidget(item)
-        tools.addStretch()
-        return self._mode_page(None, self.speed_control,
-                               self._page(tools, self.speed_hint))
+        # Keep the offline diagnostic harness out of the motion panel.
+        self._diagnostics = self._page(self.speed_from, self.speed_to, self.speed_watch,
+                                       self.speed_analysis, self.speed_more, self.speed_hint)
+        self._diagnostics.setParent(self)
+        self._diagnostics.hide()
+        return self._mode_page(None, self.speed_control)
 
     def _speed_menu(self):
         menu = QMenu(self)
@@ -624,17 +662,16 @@ class ControlPage(ContentPage):
     def _build_mit_page(self):
         self.mit_position = self._make_target("位置", "rad", 180)
 
-        hint = BodyLabel("使能时应用配置页的 MIT 刚度和阻尼。位置限幅仅约束指令，转子可能越过目标。")
-        hint.setWordWrap(True)
-        return self._mode_page(None, self.mit_position, hint)
+        self.mode_combo.setToolTip("MIT 模式：使能时应用配置页的 MIT 刚度和阻尼。位置限幅仅约束指令，转子可能越过目标。")
+        return self._mode_page(None, self.mit_position)
 
     def _apply_mode(self, index):
         if not 0 <= index < len(MODE_PAGE_MODES):
             return
-        self.current_mode = MODE_PAGE_MODES[index][1]
-        speed_mode = self.current_mode == eMotorState.MOTOR_SPEED_MODE
-        height = MODE_STACK_HEIGHT if index == 0 else 76
-        self.mode_stack.setFixedHeight(120 if speed_mode else height)
+        self.current_mode = self.mode_combo.itemData(index)
+        if self.current_mode == eMotorState.MOTOR_CURRENT_MODE:
+            self.current_kind.setCurrentIndex(0)
+        self.mode_stack.setFixedHeight(MODE_STACK_HEIGHT if index == 0 else 76)
         self.mode_stack.setCurrentIndex(index)
         self.selectors.setCurrentIndex(index)
         with QSignalBlocker(self.mode_combo):
@@ -667,7 +704,7 @@ class ControlPage(ContentPage):
             self._ripple_dialog.hide()
             self._ripple_runs.clear()
             self.ripple_capture = None
-        channels = tuple(OBSDATA) if enabled else CUSTOMER_CHANNELS
+        channels = SCOPE_CHANNELS if enabled else CUSTOMER_CHANNELS
         before = self._selected_wave_channels()
         for row, combo in enumerate(self.wave_ch):
             selected = combo.currentData()
@@ -691,12 +728,16 @@ class ControlPage(ContentPage):
 
     def _sync_wave_buttons(self):
         """按钮图标与可用状态跟随选择框和采样状态。"""
+        active = [running for running, combo in zip(self._wave_rows, self.wave_ch)
+                  if combo.currentData() is not None]
+        self.wave_start_all_button.setEnabled(not active or not all(active))
+        self.wave_pause_all_button.setEnabled(any(active))
         for index, combo in enumerate(self.wave_ch):
             toggle = self.wave_toggles[index]
             has_channel = combo.currentData() is not None
             toggle.setEnabled(has_channel)
             running = self._wave_rows[index] and has_channel
-            toggle.setIcon(FIF.PAUSE if running else FIF.PLAY)
+            toggle.setIcon("pause_one" if running else "play_one")
             toggle.setToolTip(
                 f"通道 {index + 1} {'暂停采样' if running else '开始采样'}"
             )
@@ -803,9 +844,10 @@ class ControlPage(ContentPage):
         self._stream_state = state
         suffix = f" · 丢点 {self._stream_loss}" if self._stream_loss else ""
         self.stream_status.setText(state + suffix)
+        self.wave_start_all_button.setToolTip("一键开始 · " + state + suffix)
 
     def set_stream_rate(self, rate):
-        self.set_stream_status(f"{rate:.0f} Hz")
+        self.set_stream_status("采样中")
 
     def reset_stream(self):
         self._ripple_state = self.ripple_capture = None

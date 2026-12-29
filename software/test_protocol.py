@@ -8,6 +8,12 @@ from protocol import CmdId, Didx, FbId, PARAMETERS, Pidx, eCalibrationResult, eM
 
 
 class ProtocolTest(unittest.TestCase):
+    def test_motor_type_keeps_internal_u8_slot(self):
+        from protocol import PARAM_INTERNAL
+        self.assertEqual(Pidx.PARAM_MOTOR_TYPE, 0x01)
+        self.assertIn(Pidx.PARAM_MOTOR_TYPE, PARAM_INTERNAL)
+        self.assertEqual(PARAMETERS[Pidx.PARAM_MOTOR_TYPE].val_type, "FLD_U8")
+
     def test_classic_can_identifiers(self):
         from protocol import CAN_CODES
         self.assertEqual(len(CAN_CODES), 13)
@@ -82,6 +88,8 @@ class ProtocolTest(unittest.TestCase):
         ok = bytes([FbId.FB_EXECUTE, 0])
         bad = bytes([FbId.FB_FAILURE, eCalibrationResult.CAL_ENCODER_POLE_PAIRS])
         decode = codec.unpack_encoder_feedback
+        self.assertIn("极性自检通过", decode(ok + bytes([eEncList.ENC_SINCOS, 14, 2, 1]))["detail"])
+        self.assertIn("保留原无感参数", decode(ok + bytes([eEncList.ENC_SINCOS, 14, 2, 0]))["detail"])
         for reason, hint in ((eCalibrationResult.CAL_INVALID_DATA, "对齐电流"),
                              (eCalibrationResult.CAL_NOT_READY, "电流环增益")):
             reply = bytes([FbId.FB_FAILURE, reason, eEncList.ENC_SINCOS, 7, 0])

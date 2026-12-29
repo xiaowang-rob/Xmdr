@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import call, patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import struct
-from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, Qt, SIGNAL
+from PySide6.QtCore import QEvent, QPoint, Qt, SIGNAL
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QSizePolicy
@@ -13,16 +13,15 @@ from qfluentwidgets import (
     isDarkTheme, PushButton, ToolButton, Theme, setTheme, TitleLabel, Pivot,
     PlainTextEdit, LineEdit, ProgressBar, ComboBox,
 )
-from qfluentwidgets.components.navigation import SegmentedWidget
 from app.main_window import MainWindow
 from app.ui_components import (
     SectionCard, PlainCard, ScrollCard, SurfaceCard, CompactComboBox,
 )
 from app.parameter_input import ParameterInput
 from app.calibration_card import CalibrationCard
-from app.config_page import BOOST_PARAMS, COMMUNICATION_PARAMS, FIELD_WEAKENING_PARAMS, MOTOR_PARAMS, PROTECTION_PAGES
+from app.config_page import PROFILE, COMMUNICATION_PARAMS, PROTECTION_PAGES, OBSERVER_SECTIONS
 from app.control_page import (
-    ControlPage, MODE_PAGE_MODES, WAVE_CHANNEL_COUNT, CUSTOMER_CHANNELS,
+    ControlPage, MODE_PAGE_MODES, WAVE_CHANNEL_COUNT, CUSTOMER_CHANNELS, SCOPE_CHANNELS,
 )
 from app.services import payload_codec as codec
 from app.waveform_widget import WaveformWidget
@@ -74,15 +73,15 @@ class UITest(unittest.TestCase):
         self.addCleanup(page.set_adaptive_psif, page._adaptive_psif, page._shaft_psif)
         page.set_protocol_parameter(key, 7)
         page.set_adaptive_psif(False)
-        self.assertIn("430 rpm", page.psif_speed.text())
+        self.assertIn("430 rpm", page.motor_calibration.psif_button.toolTip())
         page.set_adaptive_psif(True)
-        self.assertIn("273 rpm", page.psif_speed.text())
+        self.assertIn("273 rpm", page.motor_calibration.psif_button.toolTip())
         page.set_protocol_parameter(key, 3)
-        self.assertIn("637 rpm", page.psif_speed.text())
+        self.assertIn("637 rpm", page.motor_calibration.psif_button.toolTip())
         page.set_adaptive_psif(True, True)
-        self.assertIn("273 rpm", page.psif_speed.text())
+        self.assertIn("273 rpm", page.motor_calibration.psif_button.toolTip())
         page.set_protocol_parameter(key, 14)
-        self.assertIn("215 rpm", page.psif_speed.text())
+        self.assertIn("215 rpm", page.motor_calibration.psif_button.toolTip())
 
     def test_flux_overspeed_snapshot(self):
         from app.services.device_service import DeviceService
@@ -111,7 +110,7 @@ class UITest(unittest.TestCase):
     def test_connect_capabilities_only_change_at_handshake(self):
         from unittest.mock import Mock
         from app.services.device_service import DeviceService
-        service = Mock(_write_steps=[], _cmd_names={})
+        service = Mock(_write_steps=[], _cmd_names={}, _device_model="Xmdr-P")
         service._handshake.isActive.return_value = True
         service.serial.confirm_handshake.return_value = True
         def reply(version):
@@ -122,7 +121,7 @@ class UITest(unittest.TestCase):
         service._handshake.isActive.return_value = False
         reply(0x101)
         self.assertTrue(service._voltage_pi and service._sc_ratio)
-        service.status.set_firmware_version.assert_called_once_with("0.3.23")
+        service.status.set_firmware_version.assert_called_once_with("0.3.23", "Xmdr-P")
         service._handshake.isActive.return_value = True
         reply(0x1000000)
         service.serial.request_close.assert_called_once()
@@ -132,7 +131,7 @@ class UITest(unittest.TestCase):
     def test_parameter_restart(self):
         from unittest.mock import Mock
         from app.services.device_service import DeviceService
-        service = Mock(_write_steps=[], _cmd_names={})
+        service = Mock(_write_steps=[], _cmd_names={}, _device_model="Xmdr-P")
         entry = {"device": "test"}
         service.serial.confirm_handshake.return_value = True
 
@@ -360,28 +359,30 @@ class UITest(unittest.TestCase):
             self.assertEqual(send.call_count, 1)
             s._on_frame(CmdId.CMD_PARAM_READ, bytes([255]))
             self.assertEqual(send.call_count, 1)
-            for i, pid in enumerate(sorted(PARAMETERS), 1):
+            from protocol import PARAM_RESERVED
+            readable = sorted(set(PARAMETERS) - set(PARAM_RESERVED))
+            for i, pid in enumerate(readable, 1):
                 self.assertEqual(send.call_count, i)
                 self.assertEqual(send.call_args.args, (CmdId.CMD_PARAM_READ, bytes([pid])))
                 meta = PARAMETERS[pid]
                 s._on_frame(CmdId.CMD_PARAM_READ, codec.pack_param(meta, meta.default))
             self.assertFalse(s._reads)
             self.assertFalse(s._read_timer.isActive())
-            self.assertEqual(fill.call_count, len(PARAMETERS))
+            self.assertEqual(fill.call_count, len(readable))
             s._read_parameter(Pidx.PARAM_MOTOR_RS)
             s._read_parameter(Pidx.PARAM_MOTOR_LD)
             s._send_empty(CmdId.CMD_DISABLE, "stop")
             self.assertFalse(s._reads)
             self.assertEqual(send.call_args.args[0], CmdId.CMD_DISABLE)
             s._on_frame(CmdId.CMD_PARAM_READ, codec.pack_param(PARAMETERS[Pidx.PARAM_MOTOR_RS], .75))
-            self.assertEqual(fill.call_count, len(PARAMETERS))
+            self.assertEqual(fill.call_count, len(readable))
             s._read_parameter(Pidx.PARAM_MOTOR_RS)
             s._read_timer.timeout.emit()
             self.assertFalse(s._reads)
             s._on_frame(CmdId.CMD_OBS_TUNNING, bytes([FbId.FB_EXECUTE, 0]))
             from app.ripple import MAP_FIELDS
             for pid in (Pidx.PARAM_ROTOR_ENC, Pidx.PARAM_THETA_OFFSET, Pidx.PARAM_POSITIVE_DIR,
-                        Pidx.PARAM_HFI_SMO_THRESHOLD, Pidx.PARAM_SL_HFI_VOLT, Pidx.PARAM_SL_POL_VOLT,
+                        Pidx.PARAM_SL_VERIFIED, Pidx.PARAM_HFI_SMO_THRESHOLD, Pidx.PARAM_SL_HFI_VOLT, Pidx.PARAM_SL_POL_VOLT,
                         *MAP_FIELDS,
                         Pidx.PARAM_SIN_AMP, Pidx.PARAM_COS_AMP, Pidx.PARAM_SIN_OFFSET,
                         Pidx.PARAM_COS_OFFSET, Pidx.PARAM_SINCOS_CROSS, Pidx.PARAM_SINCOS_RATIO,
@@ -391,6 +392,33 @@ class UITest(unittest.TestCase):
                 value = eEncList.ENC_SINCOS if pid == Pidx.PARAM_ROTOR_ENC else meta.default
                 s._on_frame(CmdId.CMD_PARAM_READ, codec.pack_param(meta, value))
             self.assertFalse(s._reads)
+
+    def test_legacy_motor_type_import_and_bulk_write(self):
+        from tempfile import TemporaryDirectory
+        from app.services.config_store import ConfigStore
+        s = self.window.device_service
+        page = s.config_page
+        key = Pidx.PARAM_MOTOR_RATED_CURRENT
+        previous = page.get_parameter(key)
+        profile = page.profile.text()
+        try:
+            with TemporaryDirectory() as tmp, patch.object(s, "config_store", ConfigStore(tmp)), \
+                    patch.object(s, "_connected", True), patch.object(s, "_start_write") as write:
+                for legacy_key in ("motor_type", "PARAM_MOTOR_TYPE"):
+                    page.set_parameter(key, 2)
+                    s.config_store.path("old").write_text(
+                        '{"params":{"%s":1,"PARAM_MOTOR_RATED_CURRENT":3}}' % legacy_key)
+                    s._load_config("old")
+                    self.assertEqual(page.get_parameter(key), 3)
+                    s._write_all_parameters()
+                    write.assert_called_once()
+                    records = {meta.id: value for meta, value in write.call_args.args[0]}
+                    self.assertEqual(records[key], 3)
+                    self.assertNotIn(Pidx.PARAM_MOTOR_TYPE, records)
+                    write.reset_mock()
+        finally:
+            page.set_parameter(key, previous)
+            page.profile.setText(profile)
 
     def test_legacy_sincos_preset_clears_previous_motor_fields(self):
         from tempfile import TemporaryDirectory
@@ -440,7 +468,7 @@ class UITest(unittest.TestCase):
         self.assertTrue(w.navigationInterface.isHidden())
         config = w.config_page
         self.assertEqual([b.accessibleName() for b in config.page_buttons.values()],
-                         ["电机配置", "观测器", "控制器", "通讯", "保护", "日志"])
+                         ["电机配置", "观测器", "控制器", "通信", "保护", "日志"])
         config.page_buttons["log"].click()
         QTest.qWait(350)
         self.assertIs(config.stack.currentWidget(), w.terminal_page)
@@ -724,28 +752,78 @@ class UITest(unittest.TestCase):
             mode = eMotorState.MOTOR_SPEED_MODE
             self.assertEqual(service._ctrl_config_payload(mode), codec.pack_ctrl_config(mode, 0))
 
+    def test_profile_roundtrip(self):
+        page = self.window.config_page
+        old = [page.get_parameter(k) for k in PROFILE]
+        try:
+            page.profile.setText("M3508-A")
+            self.assertEqual([page.get_parameter(k) for k in PROFILE], [0x3035334D, 0x412D38, 0])
+            for key, word in zip(PROFILE, (0x30353358, 0x422D38, 0)):
+                page.set_protocol_parameter(key, word)
+            self.assertEqual(page.profile.text(), "X3508-B")
+        finally:
+            for key, word in zip(PROFILE, old):
+                page.set_protocol_parameter(key, word)
+
+    def test_parameter_columns(self):
+        from PySide6.QtWidgets import QGridLayout
+
+        page = self.window.config_page
+        expected = (
+            (page.motor_scroll, [
+                (['profile', 2], [4, 77]),
+                ([5, 81, 82, 83, 84], [6, 7, 8, 9]),
+                ([10], [11]),
+                ([12, 13, 14, 15], [76, 16, 17, 18]),
+            ]),
+            (page.observer_card, [
+                ([21, 24], [23]),
+                ([79, 37, 39], [78, 38, 40]),
+                ([34, 36], [35]),
+                ([20, 100, 101, 103], [25, 102, 104]),
+            ]),
+            (page.controller_card, [
+                ([43, 44, 45, 99], [92, 91, 89, 90]),
+                ([46, 47, 48, 49], [50, 62, 63]),
+                ([51, 52], [53]),
+                ([80, 74, 75], [88, 85]),
+                ([54, 56, 58], [55, 57]),
+            ]),
+            (page.protection_scroll, [([66, 67], [68])]),
+        )
+        for card, sections in expected:
+            layouts = [card.content.itemAt(i).layout() for i in range(card.content.count())]
+            grids = [layout for layout in layouts if isinstance(layout, QGridLayout)]
+            self.assertEqual(len(grids), len(sections))
+            for grid, columns in zip(grids, sections):
+                self.assertEqual(grid.count(), sum(map(len, columns)))
+                for col, ids in enumerate(columns):
+                    for row, key in enumerate(ids):
+                        widget = page.profile.parentWidget() if key == 'profile' else page.parameters[key]
+                        self.assertIs(grid.itemAtPosition(row, col).widget(), widget)
+
     def test_configuration_structure(self):
         page = self.window.config_page
         self.assertIsInstance(page.motor_scroll, ScrollCard)
         self.assertIsInstance(page.motor_calibration, CalibrationCard)
-        self.assertEqual(MOTOR_PARAMS[MOTOR_PARAMS.index(Pidx.PARAM_MOTOR_RATED_CURRENT) - 1], Pidx.PARAM_MOTOR_MAX_CURRENT)
-        self.assertEqual(MOTOR_PARAMS[MOTOR_PARAMS.index(Pidx.PARAM_CLBW_COEF) - 1], Pidx.PARAM_CURRENT_FEEDFORWARD)
-        self.assertIsInstance(page.observer_nav.nav, SegmentedWidget)
-        self.assertIsInstance(page.controller_nav.nav, SegmentedWidget)
+        self.assertIsInstance(page.observer_card, ScrollCard)
+        self.assertIsInstance(page.controller_card, ScrollCard)
         self.assertIsInstance(page.protection_scroll, ScrollCard)
-        self.assertEqual(page.observer_nav.stack.count(), 4)
-        self.assertEqual(page.controller_nav.stack.count(), 3)
-        self.assertTrue(page.controller_nav.stack.widget(2).isAncestorOf(page.parameters[Pidx.PARAM_RIPPLE_ENABLE]))
-        for key in (Pidx.PARAM_ACCELERATION_LIMIT, Pidx.PARAM_DECELERATION_LIMIT):
-            self.assertTrue(page.controller_nav.stack.widget(0).isAncestorOf(page.parameters[key]))
+        self.assertTrue(page.motor_scroll.isAncestorOf(page.parameters[Pidx.PARAM_DCLKP]))
+        self.assertTrue(page.controller_card.isAncestorOf(page.parameters[Pidx.PARAM_RIPPLE_ENABLE]))
         self.assertEqual(
             set(page.protection_scroll.parameters),
             {PARAMETERS[param_id].name for param_id in PROTECTION_PAGES},
         )
 
-        self.assertEqual(
-            set(page.motor_scroll.parameters),
-            {PARAMETERS[param_id].name for param_id in MOTOR_PARAMS + FIELD_WEAKENING_PARAMS + BOOST_PARAMS},
+        # 直接枚举控件，避免同 ID 重复时被字典覆盖。
+        self.assertNotIn(Pidx.PARAM_MOTOR_TYPE, page.parameters)
+        visible = [field.protocol_id for field in page.findChildren(ParameterInput) if not field.isHidden()]
+        self.assertEqual(len(visible), 75)
+        self.assertCountEqual(
+            visible,
+            [2, *range(4, 19), 20, 21, 23, 24, 25, *range(34, 41), *range(43, 59),
+             62, 63, 66, 67, 68, *range(71, 86), *range(88, 93), *range(99, 105)],
         )
 
         self.assertEqual(
@@ -807,7 +885,18 @@ class UITest(unittest.TestCase):
                 parameter.read_button: "读取参数",
             }[button])
 
-        self.assertEqual(page.parameters[Pidx.PARAM_ABI_COUNT].data_type, "uint16")
+        for key in (Pidx.PARAM_ABI_COUNT, Pidx.PARAM_ABI_FILTER, Pidx.PARAM_ABI_INDEX):
+            self.assertIn(key, page.parameters)
+            self.assertFalse(page.parameters[key].isHidden())
+        self.assertEqual(page.can_format.currentText(), "经典 CAN")
+        self.assertEqual(page.can_format.itemText(1), "CAN FD（预留）")
+        from protocol import PARAM_INTERNAL, PARAM_DERIVED, PARAM_CALIBRATION
+        from app.ripple import COEFFICIENTS
+        hidden = PARAM_INTERNAL.union(COEFFICIENTS, PROFILE, [Pidx.PARAM_SINCOS_FL, Pidx.PARAM_SL_VERIFIED])
+        for key, field in page.parameters.items():
+            self.assertEqual(field.isHidden(), key in hidden, key)
+        self.assertFalse(page.can_monitor.isHidden())
+        self.assertEqual(page.can_monitor.table.columnCount(), 5)
         self.assertEqual(page.parameters[Pidx.PARAM_POSITIVE_DIR].data_type, "bool")
         self.assertEqual(page.parameters[Pidx.PARAM_POSITIVE_DIR].editor.count(), 2)
         page.set_parameter(Pidx.PARAM_MOTOR_RS, 1.25)
@@ -893,24 +982,38 @@ class UITest(unittest.TestCase):
         self.assertTrue(flag.value())
         flag.deleteLater()
 
-    def test_segmented_navigation_round_trip(self):
-        page = self.window.config_page
-        nav = page.controller_nav.nav
-        pid = page.controller_nav.stack.widget(0)
-        mit = page.controller_nav.stack.widget(1)
-        nav.setCurrentItem("side_1")
-        self.app.processEvents()
-        self.assertIs(page.controller_nav.stack.currentWidget(), mit)
-        self.assertEqual(nav.currentRouteKey(), "side_1")
-        nav.setCurrentItem("side_0")
-        self.app.processEvents()
-        self.assertIs(page.controller_nav.stack.currentWidget(), pid)
-        self.assertEqual(nav.currentRouteKey(), "side_0")
+    def test_display_order_and_protocol_values(self):
+        for key, expected in (
+            (Pidx.PARAM_ROTOR_ENC, [("禁用", 0), ("内置", 1), ("正交", 5), ("ABI", 4),
+                                    ("MT6816 (SPI)", 3), ("MT6835 (SPI)", 6), ("AS5047 (SPI)", 7)]),
+            (Pidx.PARAM_CAN_RATE, [("500Kbps", 1), ("1Mbps", 0)]),
+            (Pidx.PARAM_SENSORLESS, [("禁用", 0), ("HFI+SMO", 1)]),
+            (Pidx.PARAM_POSITIVE_DIR, [("否", False), ("是", True)]),
+        ):
+            field = self.window.config_page.parameters[key]
+            combo = field.editor
+            self.assertEqual([(combo.itemText(i), combo.itemData(i)) for i in range(combo.count())], expected)
+            # 独立控件捕获写请求，避免触发设备服务。
+            isolated = ParameterInput(PARAMETERS[key].name, key, data_type=field.data_type,
+                                      options=PARAMETERS[key].options)
+            writes = []
+            isolated.write_requested.connect(lambda pid, v: writes.append((pid, v)))
+            original = field.value()
+            try:
+                for index, (_, value) in enumerate(expected):
+                    isolated.editor.setCurrentIndex(index)
+                    isolated._request_write()
+                    self.assertEqual(writes[-1], (key, value))
+                    field.set_value(value)
+                    self.assertEqual(combo.currentIndex(), index)
+                    self.assertEqual(combo.currentData(), value)
+                    self.assertEqual(field.value(), value)
+            finally:
+                field.set_value(original)
+                isolated.deleteLater()
 
     def test_control_page(self):
         w = self.window
-        w.top_area.control_toggle.setChecked(True)
-        self.addCleanup(w.top_area.control_toggle.setChecked, False)
         QTest.qWait(260)
         self.app.processEvents()
         page = w.control_page
@@ -955,9 +1058,10 @@ class UITest(unittest.TestCase):
     def test_pause_freezes_same_three_phase_frame(self):
         page = ControlPage()
         try:
+            self.assertFalse(any(label.isVisible() for label in page.wave_canvas.value_labels))
             page.developer_mode.setChecked(True)
             for combo, channel in zip(page.wave_ch, (Didx.DATA_CURRENT_U, Didx.DATA_CURRENT_V, Didx.DATA_CURRENT_W)):
-                combo.setCurrentIndex(tuple(OBSDATA).index(channel) + 1)
+                combo.setCurrentIndex(SCOPE_CHANNELS.index(channel) + 1)
             page._start_all_waves()
             for row, value in enumerate((-0.181, -4.503, 4.684)):
                 page.add_wave_batch([row], [value])
@@ -1136,9 +1240,9 @@ class UITest(unittest.TestCase):
             page.developer_mode.setChecked(True)
             self.assertFalse(requests)
             for combo in page.wave_ch:
-                self.assertEqual(tuple(combo.itemData(i) for i in range(1, combo.count())), tuple(OBSDATA))
+                self.assertEqual(tuple(combo.itemData(i) for i in range(1, combo.count())), SCOPE_CHANNELS)
             for row in (1, 2):
-                page.wave_ch[row].setCurrentIndex(tuple(OBSDATA).index(Didx.DATA_PEAK_MAX_US) + 1)
+                page.wave_ch[row].setCurrentIndex(SCOPE_CHANNELS.index(Didx.DATA_SL_STAGE) + 1)
             page._start_all_waves()
             requests.clear()
             page.developer_mode.setChecked(False)
@@ -1146,7 +1250,7 @@ class UITest(unittest.TestCase):
             self.assertEqual(page._wave_rows, [True, False, False])
             self.assertIsNone(page.wave_ch[1].currentData())
             page.developer_mode.setChecked(True)
-            page.wave_ch[0].setCurrentIndex(tuple(OBSDATA).index(Didx.DATA_CURRENT_D) + 1)
+            page.wave_ch[0].setCurrentIndex(SCOPE_CHANNELS.index(Didx.DATA_CURRENT_D) + 1)
             requests.clear()
             page.developer_mode.setChecked(False)
             self.assertEqual(requests, [("wave_stop", None)])
@@ -1301,48 +1405,37 @@ class UITest(unittest.TestCase):
             finally:
                 field.set_value(original)
 
-    def test_control_panel_toggle(self):
+    def test_control_panel_fixed(self):
         w = self.window
-        top = w.top_area
-        button = top.control_toggle
-        self.addCleanup(button.setChecked, False)
-        button.setChecked(False)
-        w.config_page.page_buttons["log"].click()
-        QTest.qWait(360)
-        self.assertLess(top.connect_but.x(), top.system_reset_button.x())
-        initial_height = top.height()
-        initial_y = w.stackedWidget.y()
+        self.assertFalse(hasattr(w.top_area, "control_toggle"))
         with patch.object(w.device_service.serial, "send") as send:
-            button.click()
-            self.assertEqual(top.expand_animation.state(), QAbstractAnimation.State.Running)
-            QTest.qWait(220)
-            self.assertEqual(top.expand_animation.state(), QAbstractAnimation.State.Stopped)
-            self.assertTrue(top.card.isAncestorOf(w.control_page))
-            self.assertTrue(w.control_page.isVisible())
-            self.assertTrue(w.terminal_page.isVisible())
-            self.assertGreater(top.height(), initial_height)
-            self.assertGreater(w.stackedWidget.y(), initial_y)
-            size = w.size()
-            try:
-                w.resize(w.width(), w.height() + 80)
-                self.assertEqual(top.reveal.height(), w.control_page.height())
-            finally:
-                w.resize(size)
-            w.config_page.page_buttons["motor"].click()
-            QTest.qWait(360)
-            self.assertTrue(button.isChecked())
-            self.assertTrue(w.config_page.isVisible())
-            button.click()
-            QTest.qWait(40)
-            button.click()
-            QTest.qWait(220)
-            self.assertEqual(top.reveal.height(), w.control_page.height())
-            button.click()
-            QTest.qWait(220)
-            self.assertFalse(w.control_page.isVisible())
-            self.assertEqual(top.height(), initial_height)
-            self.assertEqual(w.stackedWidget.y(), initial_y)
+            for name in ("log", "motor"):
+                w.config_page.page_buttons[name].click()
+                QTest.qWait(100)
+                self.assertTrue(w.control_page.isVisible())
+                self.assertTrue(w.top_area.card.isAncestorOf(w.control_page))
             send.assert_not_called()
+
+    def test_rl_phase_log(self):
+        import struct
+        s = self.window.device_service
+        self.addCleanup(s._cancel_reads)
+        with patch.object(s, "_connected", True), patch.object(s, "_event") as event, \
+                patch.object(s.serial, "send", return_value=True), patch.object(s.config_page, "set_protocol_parameter"):
+            ok = bytes([FbId.FB_EXECUTE, 0])
+            for direct, value in ((True, .1), (False, .1), (False, 0)):
+                event.reset_mock()
+                s._on_frame(CmdId.CMD_RL_TUNNING, ok + (struct.pack("<3f", .1, .1, .1) if direct else b""))
+                if not direct:
+                    for key in list(s._reads):
+                        meta = PARAMETERS[key]
+                        val = value if key in (Pidx.PARAM_MOTOR_RU, Pidx.PARAM_MOTOR_RV, Pidx.PARAM_MOTOR_RW) else meta.default
+                        s._on_frame(CmdId.CMD_PARAM_READ, codec.pack_param(meta, val))
+                log = str(event.call_args_list)
+                self.assertIn("Ru=100.000 mΩ，Rv=100.000 mΩ，Rw=100.000 mΩ" if value else "单轴 Rs 辨识", log)
+                if value:
+                    self.assertIn("不平衡度", log)
+                s._cancel_reads()
 
     def test_paired_stream_negotiation(self):
         service = self.window.device_service
@@ -1500,7 +1593,7 @@ class UITest(unittest.TestCase):
             (eMotorState.MOTOR_CURRENT_MODE, page.current_control, None,
              CmdId.CMD_CUR_TAU_CTRL, lambda: codec.pack_current_torque(5)),
             (eMotorState.MOTOR_CURRENT_MODE, page.torque_control,
-             lambda: page.mode_combo.setCurrentIndex(2),
+             lambda: page.current_kind.setCurrentIndex(1),
              CmdId.CMD_CUR_TAU_CTRL, lambda: codec.pack_current_torque(2.5)),
             (eMotorState.MOTOR_SPEED_MODE, page.speed_control, None,
              CmdId.CMD_PID_VEL_CTRL, lambda: codec.pack_single(50)),
@@ -1567,7 +1660,7 @@ class UITest(unittest.TestCase):
         mode_control = {
             eMotorState.MOTOR_OPENLOOP: lambda: page.openloop_kind.setCurrentIndex(1),
             eMotorState.MOTOR_CURRENT_MODE:
-                lambda: page.mode_combo.setCurrentIndex(2),
+                lambda: page.current_kind.setCurrentIndex(1),
             eMotorState.MOTOR_SPEED_MODE: lambda: None,
             eMotorState.MOTOR_POSITION_MODE: lambda: None,
             eMotorState.MOTOR_MIT_MODE: lambda: None,
@@ -1676,22 +1769,22 @@ class UITest(unittest.TestCase):
 
         page.set_mode(eMotorState.MOTOR_CURRENT_MODE)
         self.assertEqual(page.mode_stack.currentIndex(), 1)
-        self.assertFalse(hasattr(page, "current_torque_kind"))
+        self.assertFalse(page.is_torque_mode())
         self.assertEqual(page.current_control.name, "电流")
         self.assertEqual(page.current_control.label.text(), "电流(A)")
-        page.mode_combo.setCurrentIndex(2)
-        self.assertEqual(page.mode_stack.currentIndex(), 2)
+        page.current_kind.setCurrentIndex(1)
+        self.assertEqual(page.mode_stack.currentIndex(), 1)
         self.assertTrue(page.is_torque_mode())
         self.assertEqual(page.torque_control.name, "力矩")
         self.assertEqual(page.torque_control.label.text(), "力矩(N·m)")
 
         page.set_mode(eMotorState.MOTOR_SPEED_MODE)
-        self.assertEqual(page.mode_stack.currentIndex(), 3)
+        self.assertEqual(page.mode_stack.currentIndex(), 2)
         page.set_mode(eMotorState.MOTOR_POSITION_MODE)
-        self.assertEqual(page.mode_stack.currentIndex(), 4)
+        self.assertEqual(page.mode_stack.currentIndex(), 3)
 
         page.set_mode(eMotorState.MOTOR_MIT_MODE)
-        self.assertEqual(page.mode_stack.currentIndex(), 5)
+        self.assertEqual(page.mode_stack.currentIndex(), 4)
         self.assertFalse(hasattr(page, "mit_csv_path"))
         self.assertTrue(page.mit_position.isVisibleTo(page.mode_stack))
         self.assertTrue(page.enable_button.isEnabled())
@@ -1750,11 +1843,11 @@ class UITest(unittest.TestCase):
     def test_status_bar_firmware_row(self):
         from app.status_bar import TOOL_VERSION
         status = self.window.top_area
-        self.assertEqual(status.sw_version.text(), TOOL_VERSION)
-        status.set_firmware_version("1.2.3")
-        self.assertEqual(status.fw_version.text(), "1.2.3")
+        self.assertEqual(status.sw_version.text(), "Xmdr-Tool V" + TOOL_VERSION)
+        status.set_firmware_version("1.2.3", "Xmdr-S")
+        self.assertEqual(status.fw_version.text(), "Xmdr-S V1.2.3")
         status.set_firmware_version("—")
-        self.assertEqual(status.fw_version.text(), "—")
+        self.assertEqual(status.fw_version.text(), "未连接")
 
         # 固件栏只读，点击直接弹文件对话框；选中前烧录不可用。
         firmware = status.firmware_file
@@ -1958,9 +2051,7 @@ class UITest(unittest.TestCase):
         for theme, background in [(Theme.LIGHT, "#f5f7fa"), (Theme.DARK, "#191d24")]:
             setTheme(theme, save=False)
             for page in self.pages() + [w.control_page]:
-                if page is w.control_page:
-                    w.top_area.control_toggle.setChecked(True)
-                else:
+                if page is not w.control_page:
                     w.config_page.stack.setCurrentWidget(page)
                 QTest.qWait(260)
                 self.assertFalse(page.grab().isNull())
@@ -1972,12 +2063,105 @@ class UITest(unittest.TestCase):
                 for field in card.fields.values():
                     self.assertEqual(field.height(), 32)
 
+    def test_drag_coalesces_and_flushes_last_target(self):
+        page = ControlPage()
+        self.addCleanup(page.deleteLater)
+        control = page.speed_control
+        slider = control.slider
+        slider.resize(300, 30)
+        with patch.object(page, "_send_target") as send:
+            QTest.mousePress(slider, Qt.LeftButton, pos=QPoint(60, 15))
+            for value in range(3000, 6000, 100):
+                slider.setValue(value)
+            send.assert_not_called()
+            for _ in range(100):
+                if send.called:
+                    break
+                QTest.qWait(10)
+            send.assert_called_once_with(control)
+            slider.setValue(9000)
+            QTest.mouseRelease(slider, Qt.LeftButton, pos=QPoint(265, 15))
+            self.assertEqual(send.call_count, 2)
+            QTest.qWait(40)
+            self.assertEqual(send.call_count, 2)
+
+    def test_encoder_confirmation_and_diagnostic(self):
+        page = self.window.config_page
+        field = page.parameters[Pidx.PARAM_ROTOR_ENC]
+        self.addCleanup(field.set_value, field.value())
+        with patch.object(field, "confirm_change", return_value=False) as confirm:
+            field.set_value(field.editor.itemData(0))
+            confirm.assert_not_called()
+            field.editor.setCurrentIndex(1)
+            confirm.assert_called_once()
+            self.assertEqual(field.editor.currentIndex(), 0)
+        page.set_protocol_parameter(Pidx.PARAM_SL_VERIFIED, 1)
+        self.assertIn("已通过", page.sl_status.text())
+        self.assertTrue(page.parameters[Pidx.PARAM_SL_VERIFIED].isHidden())
+
+    def test_repeat_scan_keeps_port_selection(self):
+        from unittest.mock import Mock
+        from app.services.device_service import DeviceService
+        service = Mock()
+        combo = service.status.com_port
+        entries = [dict(device="COM7", description="USB", display="COM7")]
+        DeviceService._on_ports_changed(service, entries)
+        DeviceService._on_ports_changed(service, [dict(entries[0])])
+        combo.clear.assert_called_once()
+        DeviceService._on_ports_changed(service, [dict(entries[0], description="UART")])
+        self.assertEqual(combo.clear.call_count, 2)
+
+    def test_frozen_config_migration_preserves_presets(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from app.services.device_service import _config_directory
+        with TemporaryDirectory() as directory, patch.dict(os.environ, LOCALAPPDATA=directory), \
+                patch.object(sys, "frozen", True, create=True):
+            old = Path(directory) / "XDr-Tool" / "config"
+            old.mkdir(parents=True)
+            (old / "my.json").write_text("{}")
+            root = _config_directory()
+            self.assertEqual(root.parent.name, "Xmdr-Tool")
+            self.assertEqual((root / "my.json").read_text(), "{}")
+            (root / "my.json").write_text("[1]")
+            self.assertEqual((_config_directory() / "my.json").read_text(), "[1]")
+            self.assertEqual((old / "my.json").read_text(), "{}")
+
+    def test_can_fd_local_options(self):
+        from tempfile import TemporaryDirectory
+        from app.services.config_store import ConfigStore
+        page = self.window.config_page
+        self.addCleanup(page.can_format.setCurrentIndex, 0)
+        page.can_format.setCurrentIndex(1)
+        self.assertFalse(page.can_data_rate.parentWidget().isHidden())
+        with TemporaryDirectory() as directory:
+            store = ConfigStore(directory)
+            options = {"enabled": True, "data_bitrate": 4000000}
+            params = {"PARAM_CAN_ID": 2}
+            store.save("fd", params, can_options=options)
+            loaded = {}
+            self.assertEqual(store.load("fd", can_options=loaded), params)
+            self.assertEqual(loaded, options)
+        page.can_format.setCurrentIndex(0)
+        self.assertTrue(page.can_data_rate.parentWidget().isHidden())
+
+    def test_first_frame_restores_collapsed_window(self):
+        w = self.window
+        original = w.geometry()
+        self.addCleanup(w.setGeometry, original)
+        # 模拟原生窗口首次布局缩小，保留 QWidget 的最小尺寸约束。
+        w.windowHandle().resize(80, 60)
+        self.app.processEvents()
+        self.assertLess(w.width(), w._startup_rect.width())
+        w._layout_first_frame()
+        self.assertEqual(w.size(), w._startup_rect.size())
+        self.assertEqual(w.titleBar.width(), w.width())
+
     def test_geometry(self):
         w = self.window
         for width, height in [(1180, 800), (1440, 960)]:
             w.resize(width, height)
             for page in self.pages():
-                w.top_area.control_toggle.setChecked(False)
                 w.config_page.stack.setCurrentWidget(page)
                 QTest.qWait(360)
                 self.app.processEvents()
@@ -1989,37 +2173,68 @@ class UITest(unittest.TestCase):
                 gap = pos.y() - card_pos.y() - top.card.height()
                 self.assertTrue(12 <= gap <= 16, (width, page.objectName(), gap))
                 self.assertLessEqual(top.height(), max(130, top.minimumSizeHint().height()))
-                for widget in [top.com_port, top.connect_but, top.fw_version,
+                for widget in [top.com_port, top.sw_notice, top.fw_version,
                                top.sw_version, top.firmware_file, top.flash_but,
-                               top.host_output, top.system_reset_button,
+                               top.host_output, top.fw_notice,
                                top.reset_button, top.theme_toggle]:
                     parent = top.card if top.card.isAncestorOf(widget) else top.toolbar
                     rect = widget.rect().translated(widget.mapTo(parent, widget.rect().topLeft()))
                     self.assertTrue(parent.rect().contains(rect), widget.accessibleName())
             config = w.config_page
-            toggle = top.control_toggle
-            self.assertIs(toggle.parentWidget(), config.action_panel)
-            self.assertLess(toggle.geometry().bottom(), config.config_file.y())
-            self.assertEqual(toggle.x(), config.config_file.x())
-            rail_widgets = [toggle, config.config_file, *config.action_buttons,
-                            *config.page_buttons.values()]
+            rail_widgets = [top.connect_but, top.system_reset_button, *config.action_buttons[3:],
+                            *config.page_buttons.values(), config.config_file, *config.action_buttons[:3]]
+            self.assertEqual([b.y() for b in rail_widgets], sorted(b.y() for b in rail_widgets))
 
             def rail_positions():
                 return [item.mapTo(w, item.rect().topLeft()) for item in rail_widgets]
 
             before = rail_positions()
+            gap = rail_widgets[2].y() - rail_widgets[1].geometry().bottom() - 1
+            self.assertGreater(gap, 20)
+            self.assertEqual(config.action_panel.height() - rail_widgets[-1].geometry().bottom() - 1, 12)
+            if width == 1180:
+                small_gap = gap
+            else:
+                self.assertEqual(gap - small_gap, 160)
             self.assertGreater(before[0].x(), card_pos.x() + top.card.width())
-            self.assertEqual(before[0].y() + toggle.height() // 2,
-                             card_pos.y() + top.card.height() // 2)
-            toggle.click()
             w.config_page.page_buttons["motor"].click()
             QTest.qWait(380)
-            self.assertTrue(toggle.isChecked())
             self.assertEqual(rail_positions(), before)
             self.assertEqual(config.rail.verticalScrollBar().maximum(), 0)
             controls = w.control_page
             self.assertFalse(controls.wave_canvas.plot_widget.getAxis("bottom").isVisible())
-            self.assertLess(controls.mode_combo.geometry().right(), controls.enable_button.x())
+            self.assertEqual(controls.action_buttons[0].size(), controls.enable_button.size())
+            self.assertEqual(controls.enable_button.width(), 92)
+            self.assertEqual(controls.mode_combo.width(), 144)
+            self.assertEqual(top.status_row.spacing(), 6)
+            self.assertEqual(controls.control_card.layout().spacing(), 6)
+            def x(widget):
+                return widget.mapTo(w, QPoint()).x()
+
+            release = controls.action_buttons[0]
+            enable = controls.enable_button
+            self.assertEqual(x(top.com_port) + top.com_port.width(), x(enable) + enable.width())
+            self.assertEqual([label for label, _ in MODE_PAGE_MODES],
+                             ["开环模式", "电流模式", "速度模式", "位置模式", "MIT"])
+            for index, (_, state) in enumerate(MODE_PAGE_MODES):
+                controls.mode_combo.setCurrentIndex(index)
+                self.app.processEvents()
+                self.assertEqual(controls.mode_combo.currentData(), state)
+                mode = controls.mode_combo
+                self.assertTrue(enable.isVisible() and release.isVisible())
+                self.assertEqual(enable.y(), mode.y())
+                self.assertEqual(enable.x(), mode.x() + mode.width() + 6)
+                self.assertEqual(release.x(), enable.x())
+                self.assertEqual(release.y(), enable.y() + enable.height() + 6)
+                self.assertEqual(release.y(), controls.selectors.y())
+                for button in (enable, release):
+                    self.assertIs(button.parentWidget(), controls.control_card)
+                    self.assertTrue(controls.control_card.rect().contains(button.geometry()))
+            controls.mode_combo.setCurrentIndex(0)
+            self.assertTrue(controls.enable_button.isVisible())
+            controls.set_stream_rate(10000)
+            self.assertFalse(controls.stream_status.isVisible())
+            self.assertFalse(controls.speed_more.isVisible())
             previous = controls.developer_mode.geometry().bottom()
             for combo, value in zip(controls.wave_ch, controls.wave_values):
                 self.assertGreater(combo.y(), previous)
@@ -2036,7 +2251,6 @@ class UITest(unittest.TestCase):
                            w.control_page.control_card):
                 rect = widget.rect().translated(widget.mapTo(top.card, widget.rect().topLeft()))
                 self.assertTrue(top.card.rect().contains(rect))
-            top.control_toggle.setChecked(False)
             QTest.qWait(220)
             self.assertEqual(rail_positions(), before)
             self.assertLess(config.stack.mapTo(w, config.stack.rect().topRight()).x(),
@@ -2071,12 +2285,13 @@ class UITest(unittest.TestCase):
             Didx.DATA_SL_ALPHA, Didx.DATA_SL_STAGE, Didx.DATA_SL_FAULT, Didx.DATA_SL_POL_DELTA,
         ):
             self.assertIn(did, OBSDATA)
-        from app.config_page import OBSERVER_PAGES
-        tab_names = [name for name, _ in OBSERVER_PAGES]
+        tab_names = [name for name, _ in OBSERVER_SECTIONS]
         self.assertNotIn("SPI 编码器", tab_names)
-        self.assertIn("正交 Sin/Cos 信号", tab_names)
-        sl_fields = dict(OBSERVER_PAGES)["无感观测器"]
-        self.assertEqual(len(sl_fields), 6)
+        self.assertNotIn("正交 Sin/Cos 信号", tab_names)
+        sl_fields = dict(OBSERVER_SECTIONS)["无感观测器（HFI + SMO）"]
+        self.assertIn(Pidx.PARAM_SL_VERIFIED, sl_fields)
+        self.assertTrue(self.window.config_page.parameters[Pidx.PARAM_SL_VERIFIED].read_only)
+        self.assertEqual(len(sl_fields), 8)
 
 
 if __name__ == "__main__":

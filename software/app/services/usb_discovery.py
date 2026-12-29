@@ -42,6 +42,6 @@ def scan_usb_devices():
             "type": name,
             "vid": vid,
             "pid": pid,
-            "display": f"(USB){name.removesuffix(' APP')}",
+            "display": f"(USB){name.removesuffix(' APP').replace('XDr-S', 'Xmdr-S')}",
         })
     return sorted(entries, key=lambda entry: entry["device"])

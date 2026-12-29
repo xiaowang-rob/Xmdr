@@ -33,8 +33,8 @@ class UsbDiscoveryTests(unittest.TestCase):
                          {'XDr-S APP', 'XDr-S BL', 'XDr-P APP', 'XDr-P BL'})
         self.assertTrue(all(entry['transport'] == 'usb' for entry in entries))
         self.assertEqual({entry['display'] for entry in entries},
-                         {'(USB)XDr-S', '(USB)XDr-S BL', '(USB)XDr-P', '(USB)XDr-P BL'})
-        self.assertTrue(all(entry['display'] == '(USB)' + entry['type'].removesuffix(' APP')
+                         {'(USB)Xmdr-S', '(USB)Xmdr-S BL', '(USB)XDr-P', '(USB)XDr-P BL'})
+        self.assertTrue(all(entry['display'] == '(USB)' + entry['type'].removesuffix(' APP').replace('XDr-S', 'Xmdr-S')
                             for entry in entries))
 
     def test_no_devices(self):

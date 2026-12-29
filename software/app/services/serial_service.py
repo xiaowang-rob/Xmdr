@@ -158,13 +158,13 @@ class SerialService(QObject):
         self._closing = True
         self._ready = False
         self._stop.set()
-        self._transition(self.disconnect, reason)
+        self._transition(self.disconnect_port, reason)
 
     def shutdown(self):
         self.scan_timer.stop()
         self.monitor_timer.stop()
         self._io.shutdown(wait=True, cancel_futures=True)
-        self.disconnect("程序退出")
+        self.disconnect_port("程序退出")
 
     # ---------- 端口扫描 ----------
     def scan_ports(self):
@@ -193,6 +193,7 @@ class SerialService(QObject):
             entries.append(
                 {
                     "device": port.device,
+                    "description": port.description,
                     "type": kind,
                     "display": f"{port.device} ({kind})",
                 }
@@ -286,7 +287,7 @@ class SerialService(QObject):
             )
             return False
 
-    def disconnect(self, reason="手动断开"):
+    def disconnect_port(self, reason="手动断开"):
         if not self.is_connected and self.serial_port is None and self._usb is None:
             return
         if self._calibration_link is not None:

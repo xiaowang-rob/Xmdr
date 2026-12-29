@@ -40,6 +40,7 @@ class CalibrationCard(PlainCard):
         self.help_button.clicked.connect(self._show_help)
         row.addWidget(self.help_button)
 
+        from app.design_tokens import current, style
         self.inputs = {}
         if spec.with_inputs:
             for key, name, unit, default in (
@@ -53,11 +54,14 @@ class CalibrationCard(PlainCard):
                 editor.setText(default)
                 editor.setFixedHeight(32)
                 editor.setMinimumWidth(80)
+                editor.setMaximumWidth(current().field_width)
+                style(editor, "field")
                 editor.setAccessibleName(label.text())
                 label.setBuddy(editor)
                 row.addWidget(label)
                 row.addWidget(editor, 1)
                 self.inputs[key] = editor
+        row.addStretch(0)
 
         for command, text in spec.actions:
             button = preview_button(text)
@@ -96,13 +100,9 @@ class CalibrationCard(PlainCard):
         whole = CheckBox("整圈补偿（1～2 rad/s） · 校准、加载与关闭")
         dialog.viewLayout.addWidget(whole)
         dialog.viewLayout.addWidget(BodyLabel(
-            "速度环需要稳定的初始速度 PI。请核对 Kt、关闭弱磁并暂停波形。\n"
-            "请固定电机并确保可自由转动。每轮正转约 4.25 秒。\n"
-            "辨识最高 60 rad/s，不受控制指令限速约束。低速验证为 5、10 rad/s。\n"
-            f"校准电流 {self.inputs['tune_current'].text().strip()} A，Iq 指令同时受额定电流限制。\n"
-            "加减速度最高 80 rad/s²，可用“释放电机”中止。\n"
-            "切换速度调度后请重新整定速度环。补偿辨识前请回读整定参数并关闭补偿。\n"
-            "基线、试补偿、复验之间会自动再启动，通过后写入系数并关闭补偿，不写 Flash。"))
+            "• 电机会转动并自动再启动。固定外壳，轴端空载净空。\n"
+            "• 最高 60 rad/s，不受指令限速约束。核对 Kt、速度 PI，关闭弱磁和补偿。\n"
+            f"• 校准电流 {self.inputs['tune_current'].text().strip()} A。暂停波形，异常时点“释放电机”。"))
         dialog.yesButton.setText("启动电机并校准")
         choices = (speed, verify, trial, whole)
         def select(choice, enabled):

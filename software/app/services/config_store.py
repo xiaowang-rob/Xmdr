@@ -37,7 +37,7 @@ class ConfigStore:
             raise ValueError("配置路径无效")
         return path
 
-    def load(self, name):
+    def load(self, name, *, can_options=None):
         path = self.path(name)
         if not path.exists():
             raise FileNotFoundError(path)
@@ -92,11 +92,16 @@ class ConfigStore:
                 params.setdefault(field.id_name, field.default)
         if any(key.startswith("PARAM_FW") for key in params):
             params.setdefault("PARAM_FW_ENABLE", False)
+        if can_options is not None and isinstance(raw, dict) and isinstance(raw.get("can_fd"), dict):
+            can_options.update(raw["can_fd"])
         return params
 
-    def save(self, name, values):
+    def save(self, name, values, *, can_options=None):
         path = self.path(name)
-        data = json.dumps({"current_pi_units": "V", "params": dict(values)}, indent=4, ensure_ascii=False, allow_nan=False)
+        payload = {"current_pi_units": "V", "params": dict(values)}
+        if can_options:
+            payload["can_fd"] = can_options
+        data = json.dumps(payload, indent=4, ensure_ascii=False, allow_nan=False)
         tmp = tempfile.NamedTemporaryFile(dir=self.directory, delete=False, mode="w", encoding="utf-8")
         try:
             with tmp:

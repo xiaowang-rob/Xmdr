@@ -317,7 +317,7 @@ class CalibrationMotionMixin:
 
     def _psif_action(self, action):
         if not self._connected or not self.serial.is_usb:
-            self._host("ψf 校准需要通过 USB 连接 XDr-S")
+            self._host("ψf 校准需要通过 USB 连接 Xmdr-S")
             return
         if action == "psif_start" and self._psif_timer.isActive():
             return

@@ -2,6 +2,8 @@
 
 from time import monotonic
 
+import numpy as np
+
 from app.speed_response import SpeedTest
 from app.services import payload_codec as codec
 from protocol import CmdId, Didx, FbId, OBSDATA, Pidx, eMotorState
@@ -75,7 +77,7 @@ class TelemetryMixin:
             from app.ripple import CHANNELS
             if self._stream_channels == CHANNELS:
                 self.control_page.ripple_capture.extend(frames)
-        for channel, values in zip(self._stream_channels, zip(*frames)):
+        for channel, values in zip(self._stream_channels, np.asarray(frames, dtype=np.float64).T):
             self.control_page.add_wave_batch(self._rows_by_channel[channel], values)
 
         if self._speed_test:

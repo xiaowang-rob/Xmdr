@@ -1,27 +1,79 @@
 """常驻全局状态栏；连接、固件烧录与设备状态分行呈现。"""
+from app.xmdr_icons import IconButton
+from app.design_tokens import style
 
 from pathlib import Path
 
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QSizePolicy, QFileDialog, QLayout
-from PySide6.QtCore import Qt, Signal, QAbstractAnimation, QEasingCurve, QVariantAnimation
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QSizePolicy, QFileDialog
+from PySide6.QtCore import Qt, Signal
 from qfluentwidgets import (
     CaptionLabel,
     StrongBodyLabel,
-    ToolButton,
     LineEdit,
     ProgressBar,
-    HorizontalSeparator,
     VerticalSeparator,
-    FluentIcon as FIF,
     Theme,
     setTheme,
     isDarkTheme,
 )
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QUrl
+from PySide6.QtWidgets import QMessageBox
+from app.services.update_service import UpdateService, number
 from app.combo_box import ComboBox
 from app.ui_components import preview_button, SurfaceCard, style_console_line
 
 # 上位机软件版本；固件版本由 CMD_CONNECT 回包回填。
 TOOL_VERSION = "0.3.0"
+
+
+class VersionLabel(StrongBodyLabel):
+    requested = Signal()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.requested.emit()
+        super().mouseReleaseEvent(event)
+
+
+class VersionNotice(IconButton):
+    def __init__(self, product):
+        super().__init__("update")
+        self.product = product
+        self.setFixedSize(22, 24)
+        self.set_update(None, None)
+        self.clicked.connect(self.show_notice)
+
+    def set_update(self, current_version, release):
+        self.hide()
+        self.release = None
+        if not current_version or not release:
+            return
+        try:
+            if number(release["version"]) <= number(current_version):
+                return
+        except ValueError:
+            return
+        self.release = release
+        self.installed = current_version
+        self.setToolTip(f"{self.product} 可更新至 V{release['version']}")
+        self.setAccessibleName(self.toolTip())
+        self.show()
+
+    def show_notice(self):
+        release = self.release
+        if not release:
+            return
+        box = QMessageBox(self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setWindowTitle(self.product)
+        box.setText(f"当前 V{self.installed}   →   最新 V{release['version']}")
+        box.setInformativeText(release["title"] + "\n" + release["summary"])
+        download = box.addButton("前往下载", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("关闭", QMessageBox.ButtonRole.RejectRole)
+        download.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(release["url"])))
+        box.open()
 
 
 class FirmwareFileEdit(LineEdit):
@@ -78,45 +130,46 @@ class StatusBar(QWidget):
 
         self.toolbar = QWidget()
         controls = QHBoxLayout(self.toolbar)
-        controls.setContentsMargins(8, 0, 10, 0)
-        controls.setSpacing(8)
+        controls.setContentsMargins(0, 0, 10, 0)
+        controls.setSpacing(5)
         self.com_port = ComboBox()
         self.com_port.addItem("未选择端口")
-        self.com_port.setFixedSize(150, 32)
+        self.com_port.setFixedSize(144, 32)
         self.com_port.setToolTip("选择连接端口")
-        self.connect_but = ToolButton(FIF.LINK)
+        self.connect_but = IconButton("plug")
         self.connect_but.setFixedSize(32, 32)
         self.connect_but.setToolTip("连接设备")
         self.connect_but.setAccessibleName("连接设备")
         self.connect_but.setProperty("deviceAction", True)
         self.connect_but.setEnabled(False)
-        controls.addWidget(self.com_port)
-        controls.addWidget(self.connect_but)
-        self.system_reset_button = ToolButton(FIF.SYNC)
+        self.system_reset_button = IconButton("reset")
         self.system_reset_button.setFixedSize(32, 32)
         self.system_reset_button.setAccessibleName("系统复位")
         self.system_reset_button.setToolTip("系统复位")
-        controls.addWidget(self.system_reset_button)
-        self._add_separator(controls)
-
-        self.fw_version = StrongBodyLabel("—")
-        self.fw_version.setMinimumWidth(52)
-        self.fw_version.setAccessibleName("固件版本")
-        self.sw_version = StrongBodyLabel(TOOL_VERSION)
-        self.sw_version.setMinimumWidth(52)
+        self.sw_version = VersionLabel("Xmdr-Tool V" + TOOL_VERSION)
         self.sw_version.setAccessibleName("软件版本")
-        for title, label in (
-            ("固件版本", self.fw_version), ("软件版本", self.sw_version),
-        ):
-            group = QHBoxLayout()
-            group.setSpacing(6)
-            group.addWidget(CaptionLabel(title))
-            group.addWidget(label)
-            controls.addLayout(group)
+        self.fw_version = VersionLabel("未连接")
+        self.fw_version.setAccessibleName("固件版本")
+        self.updates = UpdateService(self)
+        self.updates.finished.connect(self.apply_releases)
+        self.releases = {}
+        self.firmware_version = None
+        self.sw_notice = VersionNotice("Xmdr-Tool")
+        self.fw_notice = VersionNotice("固件")
+        for label, badge in ((self.sw_version, self.sw_notice), (self.fw_version, self.fw_notice)):
+            pair = QHBoxLayout()
+            pair.setSpacing(2)
+            label.setCursor(Qt.CursorShape.PointingHandCursor)
+            label.setToolTip("检查更新")
+            label.requested.connect(self.check_updates)
+            pair.addWidget(label)
+            pair.addWidget(badge)
+            controls.addLayout(pair)
+            self._add_separator(controls)
 
         self.firmware_file = FirmwareFileEdit()
         controls.addWidget(self.firmware_file, 1)
-        self.flash_but = ToolButton(FIF.DOWNLOAD)
+        self.flash_but = IconButton("burn")
         self.flash_but.setFixedSize(32, 32)
         self.flash_but.setEnabled(False)
         self.flash_but.setAccessibleName("烧录固件")
@@ -142,23 +195,27 @@ class StatusBar(QWidget):
         controls.addWidget(self.host_output, 2)
         self._add_separator(controls)
 
-        self.theme_toggle = ToolButton(FIF.BRIGHTNESS)
+        self.theme_toggle = IconButton("sun")
         self.theme_toggle.setFixedSize(32, 32)
         self.theme_toggle.clicked.connect(self._toggle_theme)
+        from qfluentwidgets import qconfig
+        qconfig.themeChangedFinished.connect(self._update_theme_hint)
         self._update_theme_hint()
         controls.addWidget(self.theme_toggle)
         status = QHBoxLayout()
-        status.setSpacing(8)
+        status.setSpacing(6)
         self.indicators = {}
         for key, hint, width in (
             ("voltage", "母线电压", 70),
-            ("temperature", "设备温度", 70),
-            ("state", "电机状态", 80),
+            ("temperature", "设备温度", 62),
+            ("state", "电机状态", 72),
         ):
             label = StrongBodyLabel("—")
             label.setToolTip(hint)
             label.setAccessibleName(hint)
             label.setFixedWidth(width)
+            if key != "state":
+                style(label, "number")
             status.addWidget(label)
             self.indicators[key] = label
 
@@ -166,15 +223,16 @@ class StatusBar(QWidget):
         for key, title, hint in (("current", "电流", "当前电流"), ("duty", "占空比", "输出占空比")):
             status.addWidget(CaptionLabel(title))
             value = StrongBodyLabel("—")
+            style(value, "number")
             value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             value.setAccessibleName(hint)
-            value.setFixedWidth(76)
+            value.setFixedWidth(58)
             bar = ProgressBar(self.card)
             bar.setFixedHeight(4)
             bar.setRange(0, 1000)
             bar.setValue(0)
             bar.setAccessibleName(hint)
-            bar.setMinimumWidth(48)
+            bar.setMinimumWidth(12)
             status.addWidget(bar, 1)
             status.addWidget(value)
             self.motor_output[key] = (value, bar)
@@ -182,7 +240,7 @@ class StatusBar(QWidget):
         self.error = self.warnings = "—"
         self.alert = StrongBodyLabel("—")
         self.alert.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.alert.setMinimumWidth(110)
+        self.alert.setMinimumWidth(104)
         status.addWidget(self.alert, 1)
         self.reset_button = preview_button("清除错误")
         status.addWidget(self.reset_button)
@@ -193,59 +251,24 @@ class StatusBar(QWidget):
         self.reset_button.clicked.connect(
             lambda: self.action_requested.emit("core_reset")
         )
-        self.control_toggle = ToolButton(FIF.DOWN)
-        self.control_toggle.setFixedSize(36, 36)
-        self.control_toggle.setCheckable(True)
-        self.control_toggle.setAccessibleName("展开控制面板")
-        self.control_toggle.setToolTip("展开控制面板")
         content.addLayout(status)
         main.addWidget(self.card)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def attach_controls(self, controls):
-        # 裁剪整个控制区，展开时不压缩曲线、滑条和按钮。
         self.controls = controls
-        for button in reversed(controls.action_buttons):
-            button.setEnabled(True)
-            self.status_row.addWidget(button)
-        self.reveal = QWidget(self.card)
-        self.reveal.setFixedHeight(0)
-        self.reveal.hide()
-        layout = QVBoxLayout(self.reveal)
-        layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        layout.addWidget(controls)
-        self.card.layout().addWidget(self.reveal)
-        self.expand_animation = QVariantAnimation(self)
-        self.expand_animation.setDuration(150)
-        self.expand_animation.setEasingCurve(QEasingCurve.Type.OutQuad)
-        self.expand_animation.valueChanged.connect(self.reveal.setFixedHeight)
-        self.expand_animation.finished.connect(self._finish_expansion)
-        self.control_toggle.toggled.connect(self._toggle_controls)
+        zero = controls.action_buttons[1]
+        zero.setEnabled(True)
+        self.status_row.addWidget(zero)
+        self.com_port.setFixedWidth(controls.mode_combo.width())
+        self.status_row.setSpacing(controls.control_card.layout().spacing())
+        self.status_row.addWidget(self.com_port)
+        self.card.layout().addWidget(controls)
         self.fit_controls(self.window().height())
 
     def fit_controls(self, window_height):
         height = max(self.controls.minimumSizeHint().height(), min(520, window_height - 530))
         self.controls.setFixedHeight(height)
-        if self.control_toggle.isChecked() and self.expand_animation.state() == QAbstractAnimation.State.Stopped:
-            self.reveal.setFixedHeight(height)
-
-    def _toggle_controls(self, expanded):
-        self.expand_animation.stop()
-        self.control_toggle.setIcon(FIF.UP if expanded else FIF.DOWN)
-        hint = "收起控制面板" if expanded else "展开控制面板"
-        self.control_toggle.setAccessibleName(hint)
-        self.control_toggle.setToolTip(hint)
-        self.reveal.show()
-        self.expand_animation.setStartValue(self.reveal.height())
-        self.expand_animation.setEndValue(self.controls.height() if expanded else 0)
-        self.expand_animation.start()
-
-    def _finish_expansion(self):
-        expanded = self.control_toggle.isChecked()
-        self.reveal.setFixedHeight(self.controls.height() if expanded else 0)
-        self.reveal.setVisible(expanded)
 
     @staticmethod
     def _add_separator(layout):
@@ -306,16 +329,35 @@ class StatusBar(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._refresh_alert()
+        if self.alert.accessibleName() != "—":
+            self._refresh_alert()
 
     def set_host_text(self, text):
         """日志终端只保留当前一行输出。"""
         self.host_output.setText(str(text))
         self.host_output.setCursorPosition(0)
 
-    def set_firmware_version(self, text):
+    def set_firmware_version(self, text, model=""):
         """固件版本由连接回包回填，断开时复位为占位符。"""
-        self.fw_version.setText(str(text))
+        self.fw_notice.product = model or "固件"
+        self.fw_version.setText("未连接" if text == "—" else f"{model} V{text}".strip())
+        self.firmware_version = text if text != "—" else None
+        self.fw_notice.set_update(self.firmware_version, self.releases.get("fw"))
+
+    def check_updates(self):
+        self.updates.check(force=True)
+        self.host_output.setText("正在检查更新…")
+        self._manual_check = True
+
+    def apply_releases(self, releases):
+        self.releases = releases
+        self.sw_notice.set_update(TOOL_VERSION, releases.get("tool"))
+        self.fw_notice.set_update(self.firmware_version, releases.get("fw"))
+        if getattr(self, "_manual_check", False):
+            self._manual_check = False
+            available = self.sw_notice.release or self.fw_notice.release
+            self.host_output.setText("点击版本旁的 ! 查看更新" if available else
+                                     "未发现新版本" if releases else "未获取到版本信息")
 
     def set_device_enabled(self, enabled):
         self.connect_but.setEnabled(enabled)
@@ -324,6 +366,7 @@ class StatusBar(QWidget):
 
     def _update_theme_hint(self):
         hint = "切换为浅色主题" if isDarkTheme() else "切换为深色主题"
+        self.theme_toggle.setIcon("sun" if isDarkTheme() else "moon")
         self.theme_toggle.setToolTip(hint)
         self.theme_toggle.setAccessibleName(hint)
 

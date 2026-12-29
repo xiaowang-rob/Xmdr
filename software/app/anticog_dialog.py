@@ -85,8 +85,9 @@ class AnticogDialog(QDialog):
         layout.addWidget(SubtitleLabel("整圈补偿  ·  正向 1～2 rad/s"))
         self.state = BodyLabel("正在查询设备状态…")
         layout.addWidget(self.state)
-        hint = BodyLabel("使用设备当前速度 PI。请先完成机械辨识和速度环整定，关闭弱磁和补偿。"
-                         "校准会连续正转，最多 24 轮，每轮约 4.25 秒。请固定外壳，保持轴端空载净空。")
+        hint = BodyLabel("• 电机会转动。固定外壳，轴端空载净空。\n"
+                         "• 先完成机械辨识和速度环整定，关闭弱磁和补偿。\n"
+                         "• 多轮自动启动，请随时准备断电。")
         hint.setWordWrap(True)
         layout.addWidget(hint)
         row = QHBoxLayout()
@@ -163,7 +164,7 @@ class AnticogDialog(QDialog):
                 detail = (f"电流上限 {current:g} A。将自动正反转 4、5 rad/s 共 12 轮，每轮约 4.25 秒。"
                           if is_pair else
                           f"电流上限 {current:g} A。将自动正转 1、2 rad/s，最多 24 轮。")
-                confirm = MessageBox(title, detail + "请确认电机固定、轴端空载净空且可随时断电。", self)
+                confirm = MessageBox(title, "• 电机会转动。固定电机，轴端空载净空。\n• " + detail + "\n• 异常时立即断电。", self)
                 confirm.yesButton.setText("启动校准")
                 if not confirm.exec():
                     return

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QDialog
 
 from app.dialogs import TextInputDialog
 from app.parameter_input import parameter_text
+from protocol import PARAM_PLANT, PARAM_BANDWIDTH, PARAM_READ_ONLY, PARAM_PROFILE, PARAM_PROBE
 from app.ripple import COEFFICIENTS, MAP_FIELDS
 from app.services import payload_codec as codec
 from protocol import (
@@ -17,6 +18,8 @@ from protocol import (
     OBSDATA,
     PARAMETERS,
     PARAM_BY_NAME,
+    PARAM_INTERNAL,
+    PARAM_RESERVED,
     Pidx,
     eEncList,
     eMotorState,
@@ -112,6 +115,9 @@ class ParameterMixin:
         self._read_timer.stop()
         if reason and self._reads:
             self._event(f"{reason}，尚有 {len(self._reads)} 项未确认")
+        if self._rl_readback is not None:
+            self._event("三相电阻回读未完成，无法判断 Ru/Rv/Rw")
+            self._rl_readback = None
         self._reads.clear()
         self._tuned_schedule = None
 
@@ -161,6 +167,8 @@ class ParameterMixin:
         ack = bytes([FbId.FB_EXECUTE])
         try:
             values = {meta.id: value for meta, value in records}
+            if values.get(Pidx.PARAM_ROTOR_ENC) == eEncList.ENC_ABI or values.keys() & set(PARAM_RESERVED):
+                raise ValueError("固件暂不支持 ABI 采集，请将 ABI 参数另存为本地配置")
             ratio = values.get(Pidx.PARAM_VSCHED_RATIO)
             if ratio is not None and not 0 < ratio <= 1:
                 raise ValueError("高速 Kp 比例必须大于 0 且不超过 1")
@@ -218,10 +226,8 @@ class ParameterMixin:
         if not steps:
             return
         self._refresh_map = any(key in values for key in MAP_FIELDS)
-        self._refresh_gains = any(meta.id in (
-            Pidx.PARAM_CLBW_COEF, Pidx.PARAM_DCLBW, Pidx.PARAM_QCLBW,
-            Pidx.PARAM_MOTOR_RS, Pidx.PARAM_MOTOR_LD, Pidx.PARAM_MOTOR_LQ,
-        ) for meta, _ in records)
+        self._refresh_probe = any(key in values for key in (*PARAM_PROBE, Pidx.PARAM_ROTOR_ENC, Pidx.PARAM_MOTOR_POLEPAIRS))
+        self._refresh_gains = any(key in values for key in PARAM_PLANT + PARAM_BANDWIDTH)
         steps.append((CmdId.CMD_PARAM_WRITE, codec.special_request("CMD_PARAM_WRITE", "apply"),
                       ack, "应用参数"))
         # A different reply type separates retries from late parameter ACKs.
@@ -274,6 +280,8 @@ class ParameterMixin:
                 self._event("正在回读低速补偿，核对开关后可保存参数")
                 for key in MAP_FIELDS:
                     self._read_parameter(key)
+            if self._refresh_probe:
+                self._read_parameter(Pidx.PARAM_SL_VERIFIED)
             if self._refresh_gains:
                 for parameter in (Pidx.PARAM_CLBW_COEF, Pidx.PARAM_DCLKP, Pidx.PARAM_DCLKI,
                                   Pidx.PARAM_QCLKP, Pidx.PARAM_QCLKI, Pidx.PARAM_CFALPHA):
@@ -303,7 +311,7 @@ class ParameterMixin:
                 self._event(f"补偿输入无效，{error}")
                 return
             self._start_write(records)
-        elif protocol_id in PARAMETERS:
+        elif protocol_id in PARAMETERS and protocol_id not in PARAM_READ_ONLY:
             self._start_write([(PARAMETERS[protocol_id], value)])
 
     def _read_all_parameters(self):
@@ -313,7 +321,7 @@ class ParameterMixin:
         if self._reads or self._write_steps:
             self._host("参数传输中，请稍后重试")
             return
-        params = sorted(PARAMETERS.values(), key=lambda item: item.id)
+        params = [PARAMETERS[key] for key in sorted(PARAMETERS) if key not in PARAM_RESERVED]
         if not self._sc_ratio:
             params = [meta for meta in params if meta.id != Pidx.PARAM_SINCOS_RATIO]
         if not self._sc_calibration:
@@ -332,6 +340,7 @@ class ParameterMixin:
             records = [(PARAMETERS[p.protocol_id], p.value())
                        for p in self.config_page.parameters.values()
                        if not p.read_only and p.protocol_id in PARAMETERS
+                       and p.protocol_id not in PARAM_INTERNAL and p.protocol_id not in PARAM_RESERVED
                        and (self._sc_ratio or p.protocol_id != Pidx.PARAM_SINCOS_RATIO)
                        and (self._sc_calibration or p.protocol_id != Pidx.PARAM_SINCOS_CROSS)]
         except (ValueError, TypeError) as error:
@@ -390,7 +399,12 @@ class ParameterMixin:
     def _load_config(self, name, announce=True):
         self.mechanical.invalidate("连接或配置变化，请重新采集。")
         try:
-            values = self.config_store.load(name)
+            can_options = {}
+            values = self.config_store.load(name, can_options=can_options)
+            for key in PARAM_READ_ONLY:
+                values.pop(PARAMETERS[key].id_name, None)
+            for key in PARAM_PROFILE:
+                values.setdefault(PARAMETERS[key].id_name, 0)
             # Validate the entire preset before changing any visible control.
             for parameter in self.config_page.parameters.values():
                 meta = PARAMETERS.get(parameter.protocol_id)
@@ -399,6 +413,10 @@ class ParameterMixin:
         except Exception as error:
             self._host(f"加载配置失败：{error}")
             return
+        page = self.config_page
+        page.can_format.setCurrentIndex(int(can_options.get("enabled") is True))
+        rate_index = page.can_data_rate.findData(can_options.get("data_bitrate", 2000000))
+        page.can_data_rate.setCurrentIndex(rate_index if rate_index >= 0 else 1)
         if announce and not any(values.get(PARAMETERS[key].id_name) for key in VOLTAGE_PI_FIELDS
                                 if key != Pidx.PARAM_CURRENT_FEEDFORWARD):
             self._host("配置缺少电压型 PI 增益，需要有效的双轴带宽和 RL 参数或重新标定")
@@ -423,7 +441,10 @@ class ParameterMixin:
             return
         name = dialog.value()
         try:
-            self.config_store.save(name, self._collect_config_values())
+            options = None
+            if self.config_page.can_format.currentIndex() == 1:
+                options = {"enabled": True, "data_bitrate": self.config_page.can_data_rate.currentData()}
+            self.config_store.save(name, self._collect_config_values(), can_options=options)
         except Exception as error:
             self._host(f"保存配置失败：{error}")
             return

@@ -7,6 +7,7 @@
 import logging
 
 import numpy as np
+from time import monotonic
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QVBoxLayout, QWidget
@@ -82,32 +83,23 @@ class WaveformWidget(QWidget):
             curve.setClipToView(True)
             curve.setDownsampling(auto=True, method="peak")
 
-        # 末端值标签 - 共用字体
-        label_font = QFont()
-        label_font.setPointSize(11)
         self.value_labels = []
-        for index in range(CHANNEL_COUNT):
-            label = pg.TextItem(
-                text="N/A",
-                color=self.channel_colors[index],
-                border=pg.mkPen(80, 80, 80, 200),
-                fill=pg.mkBrush(35, 35, 38, 220),
-                anchor=(1.0, 0.5),
-            )
-            label.setFont(label_font)
+        self._label_due = [0.] * CHANNEL_COUNT
+        for color in self.channel_colors[:CHANNEL_COUNT]:
+            label = pg.TextItem(color=color, anchor=(1., .5))
+            label.hide()
             label.setZValue(10)
-            self.plot_widget.addItem(label)
+            self.plot_widget.addItem(label, ignoreBounds=True)
             self.value_labels.append(label)
 
-        # ── 批量更新定时器（16ms ≈ 60fps，替代逐点更新） ──
         self._batch_timer = QTimer(self)
         self._batch_timer.timeout.connect(self._batch_update_plot)
-        self._batch_timer.start(16)
+        self._batch_timer.setInterval(33)
 
         # ── 自动缩放定时器（200ms，与刷新解耦） ──
         self.auto_scale_timer = QTimer(self)
         self.auto_scale_timer.timeout.connect(self.auto_scale_axes)
-        self.auto_scale_timer.start(200)
+        self.auto_scale_timer.setInterval(200)
 
         # 交互
         self.plot_widget.setMouseEnabled(x=True, y=True)
@@ -141,15 +133,37 @@ class WaveformWidget(QWidget):
         )
 
     # ---------- UI ----------
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.is_running:
+            self._batch_timer.start()
+            self.auto_scale_timer.start()
+            self._batch_update_plot()
+
+    def hideEvent(self, event):
+        self._batch_timer.stop()
+        self.auto_scale_timer.stop()
+        super().hideEvent(event)
+
+    def _style_plot(self):
+        from app.design_tokens import current
+        t = current()
+        self.plot_widget.setBackground(t.control)
+        self.plot_widget.setLabel("left", "幅值", color=t.ink, size="10pt")
+        axis = self.plot_widget.getAxis("left")
+        axis.setTextPen(t.ink)
+        axis.setPen(t.muted)
+        axis.setTickFont(QFont("Consolas", 9))
+
     def init_ui(self):
         layout = QVBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self.plot_widget = pg.PlotWidget(background="#151c27")
-        self.plot_widget.setLabel("left", "幅值", color="#a5b4c8", size="10pt")
+        from qfluentwidgets import qconfig
+        self.plot_widget = pg.PlotWidget()
         self.plot_widget.hideAxis("bottom")
-        self.plot_widget.getAxis("left").setTextPen("#a5b4c8")
-        self.plot_widget.getAxis("left").setPen("#516176")
+        self._style_plot()
+        qconfig.themeChangedFinished.connect(self._style_plot)
         self.plot_widget.showGrid(x=False, y=True, alpha=0.16)
 
         layout.addWidget(self.plot_widget)
@@ -312,33 +326,40 @@ class WaveformWidget(QWidget):
         self._dirty_channels.update(rows)
 
     # ---------- 绘制 ----------
-    def _redraw(self, rows=None):
+    def _redraw(self, rows=None, *, force_labels=False):
+        now = monotonic()
         targets = range(CHANNEL_COUNT) if rows is None else rows
         for row in targets:
             y_data = self._channel_view(row)
             self._display[row] = y_data
             if y_data is None or len(y_data) == 0:
+                self.value_labels[row].hide()
                 self.curves[row].setData([], [])
-                self.value_labels[row].setVisible(False)
                 continue
 
             x_data = self._x_axis[: len(y_data)]
-            # connect="finite"：对齐用的 NaN 前导不画线，曲线从首个有效点开始。
-            self.curves[row].setData(x_data, y_data, connect="finite")
-            last_x = len(y_data) - 1
-            if not np.isfinite(y_data[last_x]):
-                valid = np.flatnonzero(np.isfinite(y_data))
-                if not valid.size:
-                    self.value_labels[row].setVisible(False)
-                    continue
-                last_x = int(valid[-1])
-            last_y = float(y_data[last_x])
-            self.value_labels[row].setText(f"{last_y:.6g}")
-            self.value_labels[row].setPos(last_x - 8, last_y)
-            self.value_labels[row].setVisible(True)
+            finite = np.isfinite(y_data).all()
+            self.curves[row].setData(x_data, y_data, connect="all" if finite else "finite",
+                                     skipFiniteCheck=bool(finite))
+            label = self.value_labels[row]
+            if not np.isfinite(y_data[-1]):
+                label.hide()
+                continue
+            if not force_labels and now < self._label_due[row]:
+                continue
+            self._label_due[row] = now + .1
+            x, y = len(y_data) - 9, float(y_data[-1])
+            text = f"{y:.6g}"
+            if text != label.toPlainText():
+                label.setText(text)
+            dx, dy = self.plot_widget.getViewBox().viewPixelSize()
+            if not label.isVisible() or abs(label.x() - x) > abs(dx) or abs(label.y() - y) > abs(dy):
+                label.setPos(x, y)
+            if not label.isVisible():
+                label.show()
 
     def _batch_update_plot(self):
-        """批量刷新：仅更新有数据变化的通道（由定时器触发，约60fps）"""
+        """批量刷新：仅更新有数据变化的通道（由定时器触发，约30fps）"""
         if not self.isVisible() or not self.is_running or not self._dirty_channels:
             return
         rows = list(self._dirty_channels)
@@ -361,8 +382,9 @@ class WaveformWidget(QWidget):
         self._counts[row] = 0
         self._display[row] = None
         self._dirty_channels.discard(row)
+        self.value_labels[row].hide()
+        self._label_due[row] = 0.
         self.curves[row].setData([], [])
-        self.value_labels[row].setVisible(False)
 
     def clear_waveforms(self):
         self._counts = [0] * CHANNEL_COUNT
@@ -371,7 +393,8 @@ class WaveformWidget(QWidget):
         self._dirty_channels.clear()
         for index in range(CHANNEL_COUNT):
             self.curves[index].setData([], [])
-            self.value_labels[index].setVisible(False)
+            self.value_labels[index].hide()
+            self._label_due[index] = 0.
         logger.debug("波形已清除")
 
     def set_auto_x_scale(self, enable: bool):
@@ -388,14 +411,18 @@ class WaveformWidget(QWidget):
 
     def start(self):
         self.is_running = True
+        if self.isVisible():
+            self._batch_timer.start()
+            self.auto_scale_timer.start()
         logger.debug("波形启动")
 
     def pause(self):
         # Freeze the most recent accepted batch even between two paint ticks.
-        if self._dirty_channels:
-            self._redraw(tuple(self._dirty_channels))
-            self._dirty_channels.clear()
+        self._redraw(force_labels=True)
+        self._dirty_channels.clear()
         self.is_running = False
+        self._batch_timer.stop()
+        self.auto_scale_timer.stop()
         logger.debug("波形暂停")
 
     # ---------- 悬停显示 ----------

@@ -4,10 +4,10 @@ import math
 import struct
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QSizePolicy
-from qfluentwidgets import BodyLabel, LineEdit, FluentIcon as FIF
+from qfluentwidgets import BodyLabel, LineEdit
 
 from app.combo_box import ComboBox
-from protocol import Pidx
+from protocol import Pidx, eCanRate, eEncList
 
 # 界面单位与倍率。协议、预设和业务信号始终使用原始单位。
 DISPLAY_UNITS = {
@@ -56,7 +56,7 @@ VAL_TYPE_TO_UI = {
 class ParameterInput(QWidget):
     """统一参数行；label_width 设置标题及单位宽度，输入框自适应，按钮固定。"""
 
-    DEFAULT_LABEL_WIDTH = 240
+    DEFAULT_LABEL_WIDTH = 212
     EDITOR_MIN_WIDTH = 60
 
     read_requested = Signal(object)
@@ -95,12 +95,23 @@ class ParameterInput(QWidget):
         ):
             raise ValueError(f"不支持的参数类型：{data_type}")
 
+        self.confirm_change = None
+        self._last_index = 0
         self.param_id = param_id
         self.protocol_id = param_id if protocol_id is None else protocol_id
         self.data_type = data_type
         self.default = default
         self.show_actions = show_actions
 
+        if self.protocol_id == Pidx.PARAM_ROTOR_ENC and options:
+            labels = {value: label for label, value in options}
+            labels.update({eEncList.ENC_INT: "内置", eEncList.ENC_SINCOS: "正交", eEncList.ENC_ABI: "ABI"})
+            order = (eEncList.ENC_NONE, eEncList.ENC_INT, eEncList.ENC_SINCOS, eEncList.ENC_ABI,
+                     eEncList.ENC_MT6816, eEncList.ENC_MT6835, eEncList.ENC_AS5047)
+            options = [(labels[value], value) for value in order]
+        elif self.protocol_id == Pidx.PARAM_CAN_RATE and options:
+            rates = {eCanRate.CAN_RATE_500K: 500, eCanRate.CAN_RATE_1000K: 1000}
+            options = sorted(options, key=lambda item: rates[item[1]])
         if data_type == "bool" and options is None:
             options = [("否", False), ("是", True)]
 
@@ -119,14 +130,16 @@ class ParameterInput(QWidget):
                 text, value = item if isinstance(item, tuple) else (item, index)
                 self.editor.addItem(text, userData=self._convert(value))
         self.editor.setMinimumWidth(self.EDITOR_MIN_WIDTH)
-        self.editor.setFixedHeight(32)
+        from app.design_tokens import current, style
+        self.editor.setFixedHeight(current().height)
+        style(self.editor, "field")
         self.editor.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.editor.setAccessibleName(self.label.text())
         self.label.setBuddy(self.editor)
 
-        self.write_button = icon_action(FIF.DOWNLOAD, "写入参数")
-        self.default_button = icon_action(FIF.SYNC, "恢复默认")
-        self.read_button = icon_action(FIF.UP, "读取参数")
+        self.write_button = icon_action("write", "写入参数")
+        self.default_button = icon_action("restore", "恢复默认")
+        self.read_button = icon_action("read", "读取参数")
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
@@ -231,6 +244,7 @@ class ParameterInput(QWidget):
         if isinstance(self.editor, ComboBox):
             index = self.editor.findData(value)
             blocked = self.editor.blockSignals(True)
+            self._last_index = index
             self.editor.setCurrentIndex(index)
             self.editor.blockSignals(blocked)
         else:
@@ -242,6 +256,11 @@ class ParameterInput(QWidget):
                 self.editor.setText(str(value))
 
     def _edited(self, *_):
+        if self.confirm_change and self.editor.currentIndex() != self._last_index:
+            if not self.confirm_change():
+                self.set_value(self.editor.itemData(self._last_index))
+                return
+            self._last_index = self.editor.currentIndex()
         try:
             value = self.value()
         except (ValueError, TypeError) as error:

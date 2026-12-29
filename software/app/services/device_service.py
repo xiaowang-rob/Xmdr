@@ -12,7 +12,7 @@ import struct
 from time import monotonic
 
 from PySide6.QtCore import QObject, QTimer, QProcess
-from qfluentwidgets import FluentIcon as FIF, MessageBox
+from qfluentwidgets import MessageBox
 from app.mechanical import Capture
 from app.ripple_trial import RippleTrial
 from app.ripple import MAP_FIELDS
@@ -43,7 +43,7 @@ from app.services.calibration_motion_mixin import CalibrationMotionMixin
 
 ENABLE_ERRORS = {
     "ENABLE=FAULT": "故障尚未清除，请核对设备错误",
-    "ENABLE=BUSY": "电机未释放，请先释放再切换模式",
+    "ENABLE=BUSY": "当前控制源或运行状态不允许切换，请核对控制权和校准状态",
     "ENABLE=UV": "母线电压低于欠压阈值",
     "ENABLE=GATE": "驱动未就绪，请检查采样、供电和保护参数",
     "ENABLE=ENC": "编码器反馈未就绪",
@@ -51,7 +51,37 @@ ENABLE_ERRORS = {
     "ENABLE=CONFIG": "请检查电流环增益、编码器配置及当前模式参数",
 }
 
-CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+def _config_directory():
+    import sys
+    import os
+    source = Path(__file__).resolve().parents[2] / "config"
+    if not getattr(sys, "frozen", False):
+        return source
+    # The one-file bootloader deletes its temporary directory on exit.
+    base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    root = base / "Xmdr-Tool" / "config"
+    legacy = base / "XDr-Tool" / "config"
+    if legacy.is_dir() and not root.exists():
+        import shutil
+        import tempfile
+        root.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root.parent) as staging:
+            copy = Path(staging) / "config"
+            shutil.copytree(legacy, copy)
+            if not root.exists():
+                copy.rename(root)
+    root.mkdir(parents=True, exist_ok=True)
+    target = root / "default.json"
+    if not target.exists():
+        try:
+            with target.open("xb") as out:
+                out.write((source / "default.json").read_bytes())
+        except FileExistsError:
+            pass
+    return root
+
+
+CONFIG_DIR = _config_directory()
 
 # dfu-util 烧录超时保护：超时后终止进程，避免烧录按钮永久锁死。
 FLASH_TIMEOUT_MS = 120_000
@@ -93,6 +123,7 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
         self._refresh_encoder = False
         self._voltage_pi = False
         self._connected = False
+        self._device_model = ""
         self._timed_stream = True
         self._paired_stream = self.serial.is_usb
         self._speed_test = None
@@ -104,6 +135,7 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
         self._handshake.setSingleShot(True)
         self._handshake.timeout.connect(lambda: self.serial.request_close("握手超时"))
         self._reads = {}
+        self._rl_readback = None
         self._read_timer = QTimer(self)
         self._read_timer.setSingleShot(True)
         self._read_timer.timeout.connect(lambda: self._cancel_reads("参数读取超时"))
@@ -192,6 +224,12 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
 
     # ---------- 连接 ----------
     def _on_ports_changed(self, entries):
+        signature = tuple(tuple(entry.get(k) for k in
+                                ("transport", "device", "description", "display", "address", "bus"))
+                          for entry in entries)
+        if signature == getattr(self, "_port_signature", None):
+            return
+        self._port_signature = signature
         combo = self.status.com_port
         current = combo.currentData()
         current_device = current.get("device") if isinstance(current, dict) else None
@@ -235,11 +273,12 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
         self.serial.request_open(entry)
 
     def _on_connected(self, entry):
+        self._device_model = entry.get("type", "").removesuffix(" APP").replace("XDr-", "Xmdr-")
         self._restart_on_save = False
         self._handshake.start(1500)
         self._timed_stream = True
         self._paired_stream = self.serial.is_usb
-        self.status.connect_but.setIcon(FIF.CLOSE)
+        self.status.connect_but.setIcon("disconnect")
         self.status.connect_but.setToolTip("断开设备")
         self.status.connect_but.setAccessibleName("断开设备")
         self.status.com_port.setEnabled(False)
@@ -263,6 +302,7 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
         self.config_page.set_write_busy(False)
         self._set_psif_running(False)
         self._connected = False
+        self._device_model = ""
         self._position_limit_timer.stop()
         self._position_limit_target = None
         self._wave_map = {}
@@ -286,7 +326,7 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
         self._voltage_pi = False
         self.status.set_firmware_version("—")
         self.config_page.set_adaptive_psif(False)
-        self.status.connect_but.setIcon(FIF.LINK)
+        self.status.connect_but.setIcon("plug")
         self.status.connect_but.setToolTip("连接设备")
         self.status.connect_but.setAccessibleName("连接设备")
         self.status.com_port.setEnabled(True)
@@ -295,6 +335,15 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
         self._event(f"已断开：{reason}")
 
     # ---------- 接收 ----------
+    def _log_phase_r(self, phases):
+        from app.config_page import phase_report
+        if not any(phases):
+            self._event("本次为单轴 Rs 辨识，未产生三相独立电阻（Ru/Rv/Rw）")
+            return
+        detail = "，".join(f"R{x}={r*1000:.3f} mΩ" for x, r in zip("uvw", phases))
+        report = phase_report(phases) if min(phases) > 0 else "三相数据不完整"
+        self._event(f"三相电阻：{detail} · {report}")
+
     def _on_frame(self, cmd_id, payload):
         if cmd_id == CmdId.CMD_MECH_TUNNING and self._sweep_timer.isActive():
             if self._sweep_waiting:
@@ -368,6 +417,12 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
                         self._host("旧固件的归一化增益不导入电压环参数")
                         return
                     self.config_page.set_protocol_parameter(meta.id, value)
+                    pending = self._rl_readback
+                    if pending is not None and meta.id in pending:
+                        pending[meta.id] = value
+                        if None not in pending.values():
+                            self._rl_readback = None
+                            self._log_phase_r(tuple(pending.values()))
                     gains = getattr(self, "_tuned_schedule", None)
                     if gains is not None and meta.id in gains:
                         gains[meta.id] = value
@@ -441,9 +496,7 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
                 if cmd_id == CmdId.CMD_RL_TUNNING:
                     failure, phases = codec.unpack_rl_feedback(payload)
                     if phases:
-                        from app.config_page import phase_report
-                        detail = "，".join(f"R{x}={r*1000:.3f} mΩ" for x,r in zip("uvw",phases))
-                        self._event(f"本次精确 RL · {detail} · {phase_report(phases)}")
+                        self._log_phase_r(phases)
                     if failure and payload[1] == eCalibrationResult.CAL_IMBALANCE:
                         failure += "，未应用。请检查绕组、接线及驱动硬件"
                 elif cmd_id == CmdId.CMD_OBS_TUNNING:
@@ -468,6 +521,8 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
                         self._read_parameter(Pidx.PARAM_MOTOR_J)
                         self._read_parameter(Pidx.PARAM_MOTOR_B)
                 elif cmd_id == CmdId.CMD_RL_TUNNING:
+                    self._rl_readback = None if phases else dict.fromkeys(
+                        (Pidx.PARAM_MOTOR_RU, Pidx.PARAM_MOTOR_RV, Pidx.PARAM_MOTOR_RW))
                     self._cal_done.add("rl")
                     self._event("RL 校准完成，Rs、电感和电流环增益已应用，可核对后保存")
                     for parameter in (
@@ -490,6 +545,7 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
                     self._read_parameter(Pidx.PARAM_THETA_OFFSET)
                     self._read_parameter(Pidx.PARAM_POSITIVE_DIR)
                     for key in (
+                        Pidx.PARAM_SL_VERIFIED,
                         Pidx.PARAM_HFI_SMO_THRESHOLD,
                         Pidx.PARAM_SL_HFI_VOLT,
                         Pidx.PARAM_SL_POL_VOLT,
@@ -534,7 +590,7 @@ class DeviceService(TelemetryMixin, ParameterMixin, CalibrationMotionMixin, QObj
                 self.config_page.set_adaptive_psif(version >= 0x000310, version >= 0x000311)
                 self._set_subscription()
                 app, hw_min, hw_max = map(codec.format_version, versions)
-                self.status.set_firmware_version(app)
+                self.status.set_firmware_version(app, self._device_model)
                 self._event(f"固件版本 {app}，支持硬件版本 {hw_min} ~ {hw_max}")
                 return
 

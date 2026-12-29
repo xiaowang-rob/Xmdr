@@ -1,5 +1,10 @@
 # 编译输出
 **/build/
+!/software/build/
+/software/build/*
+!/software/build/standalone/
+/software/build/standalone/*
+!/software/build/standalone/Xmdr-Tool-V0.3.0.spec
 
 # 自动生成的配置文件
 firmware_out/

@@ -1,15 +1,17 @@
 """纯 UI 公共组件，不依赖设备协议或业务模块。"""
+from app.xmdr_icons import IconButton, renderer
+from app.design_tokens import current
 from PySide6.QtCore import Qt, QRectF, Signal
-from PySide6.QtGui import QPainter, QFontDatabase
+from PySide6.QtGui import QColor, QPainter, QFontDatabase
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget,
     QStyle, QStyleOptionButton, QSizePolicy,
 )
-from protocol import PARAMETERS
+from protocol import PARAMETERS, PARAM_TOOLTIPS
 from qfluentwidgets import (
     BodyLabel, CaptionLabel, StrongBodyLabel, LineEdit,
     PushButton, PrimaryPushButton, ToolButton, ToolTipFilter, Pivot, ScrollArea,
-    SimpleCardWidget, FluentIcon as FIF, setCustomStyleSheet,
+    HorizontalSeparator, SimpleCardWidget, setCustomStyleSheet,
 )
 from app.combo_box import ComboBox
 from app.parameter_input import ParameterInput, VAL_TYPE_TO_UI
@@ -19,7 +21,16 @@ class SurfaceCard(SimpleCardWidget):
     """内容容器不响应鼠标悬停变色，仅交互控件突出反馈。"""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setBorderRadius(8)
+        self.setBorderRadius(current().card_radius)
+
+    def paintEvent(self, event):
+        t = current()
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setBrush(QColor(t.surface))
+            painter.setPen(QColor(t.border))
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5),
+                                    t.card_radius, t.card_radius)
 
 
 class CompactComboBox(ComboBox):
@@ -36,8 +47,8 @@ class CompactComboBox(ComboBox):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
-        FIF.DOCUMENT.render(painter, QRectF(7, 10, 14, 16))
-        FIF.ARROW_DOWN.render(painter, QRectF(25, 16, 6, 6))
+        renderer("list", current().accent if self.underMouse() else current().ink).render(painter, QRectF(3, 8, 20, 20))
+        renderer("down", current().ink).render(painter, QRectF(22, 12, 12, 12))
 
 
 def style_console(editor, compact=False):
@@ -91,7 +102,7 @@ def preview_button(text, primary=False):
 
 def icon_action(icon, text):
     """保留 hover 提示；未接入的操作没有业务信号连接。"""
-    button = ToolButton(icon)
+    button = IconButton(icon) if isinstance(icon, str) else ToolButton(icon)
     button.setFixedSize(36, 36)
     button.setAccessibleName(text)
     button.setToolTip(text)
@@ -136,8 +147,23 @@ class FieldCard(SurfaceCard):
             self.fields[name] = parameter.editor
         return self
 
-    def add_protocol_fields(self, *param_ids, label_width=None):
+    def add_section(self, title, status=None):
+        header = QHBoxLayout()
+        header.setSpacing(10)
+        header.addWidget(StrongBodyLabel(title))
+        header.addWidget(HorizontalSeparator(), 1)
+        if status is not None:
+            header.addWidget(status)
+        self.content.addLayout(header)
+
+    def add_protocol_fields(self, *param_ids, label_width=None, columns=2, hidden=(), first=None):
         """按协议元数据生成参数行；名称/单位/默认值/选项/类型都来自 protocol。"""
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(22)
+        grid.setVerticalSpacing(6)
+        for column in range(columns):
+            grid.setColumnStretch(column, 1)
+        visible = [] if first is None else [first]
         for param_id in param_ids:
             meta = PARAMETERS[param_id]
             parameter = ParameterInput(
@@ -150,9 +176,22 @@ class FieldCard(SurfaceCard):
                 default=meta.default,
                 label_width=label_width,
             )
-            self.content.addWidget(parameter)
+            if param_id in PARAM_TOOLTIPS:
+                parameter.label.setToolTip(PARAM_TOOLTIPS[param_id])
+            if param_id in hidden:
+                parameter.setParent(self.content.parentWidget())
+                parameter.hide()
+            else:
+                visible.append(parameter)
             self.parameters[meta.name] = parameter
             self.fields[meta.name] = parameter.editor
+        if visible:
+            # 仅按可见控件计算行数，先填满左列，再从右列顶部开始。
+            rows = (len(visible) + columns - 1) // columns
+            for index, widget in enumerate(visible):
+                column, row = divmod(index, rows)
+                grid.addWidget(widget, row, column)
+            self.content.addLayout(grid)
         return self
 
 
@@ -181,7 +220,7 @@ class ScrollCard(FieldCard):
         self.view = QWidget()
         self.view.setStyleSheet("background: transparent;")
         self.content = QVBoxLayout(self.view)
-        self.content.setContentsMargins(16, 14, 16, 16)
+        self.content.setContentsMargins(16, 14, 16, 14)
         self.content.setSpacing(12)
         self.content.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.scroll.setWidget(self.view)

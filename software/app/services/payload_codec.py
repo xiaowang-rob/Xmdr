@@ -4,6 +4,7 @@ import math
 import struct
 
 from protocol import CAN_CODE_SHIFT, CAN_CODES, CAN_NODE_MASK, CAN_REPLY_BIT
+from protocol import OBS_REPLY_SIZE, OBS_REPLY_SL_OK, OBS_REPLY_FITTED_POLES, OBS_REPLY_ROTOR_ENC, OBS_REPLY_CONFIGURED_POLES
 from protocol import CmdId, Didx, FbId, OBSDATA, PARAMETERS, Pidx, eCalibrationResult, eMotorState, eEncList
 
 CAN_COMMANDS = {code: cmd for cmd, code in CAN_CODES.items()}
@@ -351,9 +352,10 @@ def unpack_rl_feedback(payload):
 def unpack_encoder_feedback(payload):
     if len(payload) == 2:  # 0.3.9 and earlier
         return {"failure": unpack_calibration_feedback(payload), "detail": ""}
-    _length(payload, 5)
+    measured = payload[OBS_REPLY_SL_OK] if len(payload) == OBS_REPLY_SIZE else None
+    _length(payload, OBS_REPLY_SIZE if measured is not None else 5)
     failure = unpack_calibration_feedback(payload[:2])
-    encoder, configured, fitted = payload[2:]
+    encoder, configured, fitted = payload[OBS_REPLY_ROTOR_ENC], payload[OBS_REPLY_CONFIGURED_POLES], payload[OBS_REPLY_FITTED_POLES]
     detail = ""
     if failure is None:
         if encoder == eEncList.ENC_NONE:
@@ -368,6 +370,8 @@ def unpack_encoder_feedback(payload):
             detail = f"极对数匹配（{configured}）"
         else:
             raise ValueError("编码器校准成功回包中的极对数不一致")
+        if measured is not None and encoder != eEncList.ENC_NONE:
+            detail += "，无感 HFI 与极性自检通过" if measured else "，无感条件不足或自检未通过，保留原无感参数"
     elif payload[1] == eCalibrationResult.CAL_INVALID_DATA:
         failure = ("无感 HFI 或极性裕度不足，请检查凸极比与电机参数"
                    if encoder == eEncList.ENC_NONE else
