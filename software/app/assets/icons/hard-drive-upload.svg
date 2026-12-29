@@ -1,6 +1,6 @@
 <!-- @license lucide-static v0.468.0 - ISC -->
 <svg
-  class="lucide lucide-download"
+  class="lucide lucide-hard-drive-upload"
   xmlns="http://www.w3.org/2000/svg"
   width="24"
   height="24"
@@ -11,7 +11,9 @@
   stroke-linecap="round"
   stroke-linejoin="round"
 >
-  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-  <polyline points="7 10 12 15 17 10" />
-  <line x1="12" x2="12" y1="15" y2="3" />
+  <path d="m16 6-4-4-4 4" />
+  <path d="M12 2v8" />
+  <rect width="20" height="8" x="2" y="14" rx="2" />
+  <path d="M6 18h.01" />
+  <path d="M10 18h.01" />
 </svg>
